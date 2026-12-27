@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Property Inspector</title>
+<meta name="claude:search" content="Aplikasi telefon untuk mengambil gambar rumah di tapak. Snap bebas, gambar tersusun ikut lorong dan nombor rumah, tanda Depan, Sisi, Belakang atau Plat, kemudian eksport ZIP dan PDF. Latar putih dengan butang biru. Site photo organiser for property inspection.">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="page"></main>
+
+<section id="cam" hidden>
+  <header class="chead">
+    <button class="ib" data-a="up" aria-label="Kembali ke projek" id="camBack"></button>
+    <button class="lane" data-a="lanePick" id="laneBtn"></button>
+    <button class="btn small" data-a="semakCam">Semak</button>
+  </header>
+  <div class="vf" id="vf">
+    <video id="vid" playsinline muted autoplay></video>
+    <div id="flash"></div>
+    <div class="vtop">
+      <button class="chip" data-a="gallery" id="bGal"></button>
+      <button class="chip" data-a="native" id="bNat"></button>
+      <button class="chip" data-a="torch" id="bTorch" aria-label="Lampu" hidden></button>
+    </div>
+    <div class="vmid"><span id="tilt" hidden>Gambar melintang</span><span id="saving" hidden></span></div>
+    <div class="zoom" id="zoom"></div>
+    <div class="cerr" id="cerr" hidden></div>
+  </div>
+  <div class="ctl">
+    <div class="hrow">
+      <button class="ib" data-a="prevH" id="bPrev" aria-label="Rumah sebelum"></button>
+      <button class="plate" data-a="numSheet" id="plate" aria-label="Tukar nombor rumah"></button>
+      <button class="hcount" data-a="housePick" id="hcount"></button>
+      <button class="ib" data-a="fwdH" id="bFwd" aria-label="Rumah selepas"></button>
+    </div>
+    <div class="strip" id="strip"></div>
+    <div class="lab"><p id="labCap"></p><div class="labels" id="labels"></div></div>
+    <div class="shoot">
+      <button class="side" data-a="undo" id="bUndo"></button>
+      <button class="shutter" data-a="snap" id="bSnap" aria-label="Ambil gambar"><i></i></button>
+      <button class="side next" data-a="nextH" id="bNext"></button>
+    </div>
+  </div>
+</section>
+
+<dialog id="view" aria-label="Lihat gambar"></dialog>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fGal" accept="image/*" multiple hidden>
+<input type="file" id="fNat" accept="image/*" capture="environment" hidden>
+<input type="file" id="fRes" accept=".zip,application/zip" hidden>
+<script src="data.js"></script>
+<script src="kamera.js"></script>
+<script src="eksport.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
