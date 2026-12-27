@@ -80,7 +80,9 @@ h2{font-size:21px;line-height:1.2}
 #zs input::-webkit-slider-runnable-track{width:4px;border-radius:2px;background:#fff9;margin:auto}
 #zs input::-webkit-slider-thumb{appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;margin-left:-13px}
 .grow{position:absolute;right:8px;bottom:8px;width:44px;padding:0;justify-content:center}
-#cam.large .chead,#cam.large .strip,#cam.large .lab p{display:none}#cam.large .vf{padding-top:env(safe-area-inset-top)}
+#cam.large .chead,#cam.large .lab p,.bsem,.sm,#cam.large .lg{display:none}#cam.large .bsem{display:flex;margin-left:auto}#cam.large .sm{display:inline}#cam.large #bTorch{margin-left:0}
+#cam.large .ctl{gap:6px;padding-block:5px 8px}#cam.large .strip,#cam.large .strip .th{height:54px}#cam.large .strip .th{width:54px}#cam.large .hrow .plate,#cam.large .hrow .ib,#cam.large .hcount{height:46px;min-height:46px}
+@media(orientation:portrait){#cam.large .labels button{min-height:44px}#cam.large .shutter{width:74px;height:74px}#cam.large .shutter i{width:54px;height:54px}#cam.large .side{min-height:62px;font-size:15px}#cam.large .side.next svg{display:none}}#cam.large .vf{padding-top:env(safe-area-inset-top)}
 #view .big{touch-action:none;overflow:hidden}#view .big img{will-change:transform}
 
 /* helaian */

@@ -131,6 +131,7 @@ function drawCam() {
 const drawSaving = () => { const e = $('#saving'); e.hidden = !pending; e.textContent = `Menyimpan ${pending}`; };
 const undoable = (txt, fn) => { undoStack.push({ txt, fn }); if (undoStack.length > 40) undoStack.shift(); };
 
+addEventListener('resize', () => { if (screenName === 'cam') $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
 let lastT = 0;
 function keep(canvas, hid, t = Date.now(), sm = smallOf(canvas)) {
   const p = { id: uid(), pid: S.proj.id, hid, label: '', t, w: canvas.width, h: canvas.height, del: 0 }, lid = house(hid).lid;
@@ -382,7 +383,7 @@ if ('serviceWorker' in navigator) {
 addEventListener('contextmenu', e => { if (e.target.closest('img,button,video')) e.preventDefault(); });
 addEventListener('unhandledrejection', e => fail(e.reason));
 
-for (const [id, h] of Object.entries({ camBack: ic('back'), bPrev: ic('back'), bFwd: ic('fwd'), bUndo: ic('undo') + 'Undo', bGal: ic('img') + 'Galeri', bNat: ic('phone') + 'Kamera telefon', bTorch: ic('torch') })) $('#' + id).innerHTML = h;
+for (const [id, h] of Object.entries({ camBack: ic('back'), bPrev: ic('back'), bFwd: ic('fwd'), bUndo: ic('undo') + 'Undo', bGal: ic('img') + 'Galeri', bNat: ic('phone') + '<span class="lg">Kamera telefon</span><span class="sm">Telefon</span>', bTorch: ic('torch') })) $('#' + id).innerHTML = h;
 (async () => {
   try { if (P.pid && P.screen && P.screen !== 'home' && await loadProject(P.pid)) { S.hid = P.hid; if (P.screen === 'cam') return await shoot(P.lid, P.hid, 'proj'); return go(P.screen); } go('home'); }
   catch (e) { page.innerHTML = '<div class="empty"><h2>Storan tidak dapat dibuka</h2><p>Buka app ini dalam Chrome biasa, bukan mod Incognito, dan pastikan telefon masih ada ruang.</p></div>'; console.error(e); }
