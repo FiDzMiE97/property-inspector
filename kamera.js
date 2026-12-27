@@ -32,14 +32,18 @@ async function camZoom(z) {
   if (!K.hw) z = Math.min(5, Math.max(1, z));
   K.zoom = z; document.getElementById('vid').style.transform = K.hw ? '' : `scale(${z})`;
 }
-// Cubit dua jari pada kamera. Hanya satu arahan zum dihantar pada satu masa supaya kamera tidak tersekat.
-const maxZoom = () => K.hw ? Math.min(K.caps.zoom.max, 10) : 5;
+// Hanya satu arahan zum dihantar pada satu masa supaya kamera tidak tersekat semasa cubit atau slider bergerak.
+const minZoom = () => K.hw ? K.caps.zoom.min : 1, maxZoom = () => K.hw ? Math.min(K.caps.zoom.max, 10) : 5;
+let zNext = null, zRun = false;
+async function zoomSoon(z, done) {
+  zNext = Math.max(minZoom(), Math.min(maxZoom(), z)); if (zRun) return; zRun = true;
+  while (zNext != null) { const n = zNext; zNext = null; await camZoom(n); done(); } zRun = false;
+}
 function camPinch(el, onzoom) {
-  const pt = new Map(); let d0 = 0, z0 = 1, next = null, run = false;
+  const pt = new Map(); let d0 = 0, z0 = 1;
   const dist = () => { const [a, b] = [...pt.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-  const pump = async () => { if (run) return; run = true; while (next != null) { const z = next; next = null; await camZoom(z); onzoom(); } run = false; };
-  el.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; pt.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pt.size === 2) { d0 = dist(); z0 = K.zoom; } });
-  el.addEventListener('pointermove', e => { if (!pt.has(e.pointerId)) return; pt.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pt.size === 2 && d0 > 0) { next = Math.min(maxZoom(), z0 * dist() / d0); pump(); } });
+  el.addEventListener('pointerdown', e => { if (e.target.closest('button,#zs')) return; pt.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pt.size === 2) { d0 = dist(); z0 = K.zoom; } });
+  el.addEventListener('pointermove', e => { if (!pt.has(e.pointerId)) return; pt.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pt.size === 2 && d0 > 0) zoomSoon(z0 * dist() / d0, onzoom); });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, e => { pt.delete(e.pointerId); d0 = 0; });
 }
 async function camTorch() { try { await K.track.applyConstraints({ advanced: [{ torch: !K.torch }] }); K.torch = !K.torch; } catch {} }

@@ -98,7 +98,18 @@ async function camOpen() {
 document.addEventListener('visibilitychange', () => { if (screenName !== 'cam') return; if (document.hidden) { camStop(); } else camOpen(); });
 // Butang yang paling hampir dengan zum semasa menunjukkan nilai sebenar, contohnya 1.6×.
 const drawZoom = () => { const a = zoomSteps(), near = a.filter(z => z <= K.zoom + .04).at(-1) ?? a[0]; $('#zoom').innerHTML = a.map(z => `<button data-a="zoom" data-z="${z}" class="${z === near ? 'on' : ''}">${z === near ? Math.round(K.zoom * 10) / 10 : z}×</button>`).join(''); };
-camPinch($('#vf'), drawZoom);
+// Slider zum: muncul bila zum bermula, hilang 2 saat selepas dilepaskan. Skala log supaya gerakan terasa sekata.
+let zsHeld = false;
+function showSlider() {
+  const lo = minZoom(), hi = maxZoom(), e = $('#zs'); if (hi <= lo) return;
+  $('#zsv').textContent = (Math.round(K.zoom * 10) / 10) + '×'; if (!zsHeld) $('#zsr').value = 1000 * Math.log(K.zoom / lo) / Math.log(hi / lo);
+  e.classList.add('on'); clearTimeout(showSlider.t); if (!zsHeld) showSlider.t = setTimeout(() => e.classList.remove('on'), 2000);
+}
+const zoomed = () => { drawZoom(); showSlider(); };
+$('#zsr').addEventListener('input', e => zoomSoon(minZoom() * (maxZoom() / minZoom()) ** (e.target.value / 1000), zoomed));
+$('#zsr').addEventListener('pointerdown', () => { zsHeld = true; showSlider(); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (zsHeld) { zsHeld = false; showSlider(); } });
+camPinch($('#vf'), zoomed);
 const setBig = () => { const on = P.big !== false; cam.classList.toggle('large', on); $('#bBig').innerHTML = ic(on ? 'less' : 'full'); $('#bBig').setAttribute('aria-label', on ? 'Tunjuk semua kawalan' : 'Besarkan kamera'); };
 const plateHTML = h => `<span>${esc(houseName(h))}</span>`;
 function drawCam() {
@@ -330,7 +341,7 @@ const A = {
   bin: () => go('sampah'), export: exportSheet,
   // kamera
   bigCam: () => { saveP({ big: P.big === false }); drawCam(); }, snap, nextH, prevH: () => step(-1), fwdH: () => step(1), housePick, lanePick, retryCam: camOpen, torch: async () => { await camTorch(); $('#bTorch').classList.toggle('on', K.torch); },
-  gallery: () => $('#fGal').click(), native: () => $('#fNat').click(), zoom: async d => { await camZoom(+d.z); drawZoom(); },
+  gallery: () => $('#fGal').click(), native: () => $('#fNat').click(), zoom: d => zoomSoon(+d.z, zoomed),
   numSheet: async () => { await numSheet(house(S.hid)); drawCam(); }, numHouse: async d => { const keepH = S.hid; await numSheet(house(d.id)); S.hid = keepH; draw(); },
   thumb: d => { if (S.sel === d.id) openView(d.id); else { S.sel = d.id; drawCam(); } },
   label: async d => { const p = S.photos.find(x => x.id === S.sel); if (!p) return; const was = p.label; const w = setLabel([p], was === d.l ? '' : d.l); undoable('Label dikembalikan', () => setLabel([p], was)); navigator.vibrate?.(10); drawCam(); await w; },
