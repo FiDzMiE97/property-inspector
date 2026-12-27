@@ -1,5 +1,5 @@
-@font-face{font-family:Fira;src:url(fira-Medium.woff);font-weight:500}
-@font-face{font-family:Fira;src:url(fira-Bold.woff);font-weight:700}
+@font-face{font-family:Fira;font-display:swap;src:url(fira-Medium.woff);font-weight:500}
+@font-face{font-family:Fira;font-display:swap;src:url(fira-Bold.woff);font-weight:700}
 :root{--pri:#1a66d6;--tint:#e4eefc;--ink:#1c2024;--mid:#555d66;--line:#d9dde2;--field:#f0f2f4;--red:#c62828;--ok:#23743b;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
