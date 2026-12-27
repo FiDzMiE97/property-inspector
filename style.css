@@ -4,6 +4,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
+html,body,dialog{touch-action:pan-x pan-y}body{user-select:none;-webkit-user-select:none}input,textarea{user-select:text;-webkit-user-select:text}img{-webkit-touch-callout:none}
 body{margin:0;background:#fff;color:var(--ink);font:500 17px/1.4 Fira,Roboto,system-ui,sans-serif;overscroll-behavior:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;border:0;background:none;padding:0;cursor:pointer}
@@ -56,7 +57,7 @@ h2{font-size:21px;line-height:1.2}
 #cam{height:100dvh;display:flex;flex-direction:column;background:#fff;padding-bottom:env(safe-area-inset-bottom)}
 .chead{display:flex;align-items:center;gap:4px;padding:calc(2px + env(safe-area-inset-top)) 8px 2px 2px}.chead .btn{min-height:44px}
 .lane{flex:1;display:flex;align-items:center;gap:4px;min-height:48px;text-align:left}.lane b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}
-.vf{position:relative;flex:1;min-height:120px;background:#000;overflow:hidden}
+.vf{touch-action:none;position:relative;flex:1;min-height:120px;background:#000;overflow:hidden}
 .vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.go{animation:fl .18s}@keyframes fl{from{opacity:.85}}
 .vtop{position:absolute;inset:8px 8px auto;display:flex;gap:8px}.chip{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:8px;background:#000a;color:#fff;font-size:15px}.chip svg{width:20px;height:20px}#bTorch{margin-left:auto}.chip.on{background:#fff;color:var(--ink)}
@@ -71,7 +72,11 @@ h2{font-size:21px;line-height:1.2}
 .shutter{width:84px;height:84px;border-radius:50%;border:5px solid var(--pri);display:grid;place-items:center}.shutter i{width:62px;height:62px;border-radius:50%;background:var(--pri)}.shutter:active i{transform:scale(.86)}
 .side{min-height:68px;border-radius:10px;font-weight:700;font-size:16px;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:var(--field)}.side.next{background:var(--tint);color:#0f4aa3}
 @media(max-height:690px) and (orientation:portrait){.strip,.strip .th{height:50px}.strip .th{width:50px}.ctl{gap:5px;padding-block:4px 6px}.shutter{width:70px;height:70px}.shutter i{width:50px;height:50px}.side{min-height:58px;font-size:15px}.side.next svg{display:none}.shoot{grid-template-columns:1fr 70px 1fr}}
-@media(orientation:landscape) and (max-height:600px){#cam{display:grid;grid-template:auto 1fr/1fr minmax(300px,38%)}.chead{grid-column:2}.vf{grid-area:1/1/3/2}.ctl{gap:4px;padding:4px 8px;align-content:space-between;overflow:auto}.strip,.strip .th{height:46px}.strip .th{width:46px}.lab p,.side.next svg{display:none}#cam .labels button{min-height:44px;font-size:14px}.hcount b{font-size:16px}.hcount span{display:none}.shutter{width:64px;height:64px}.shutter i{width:46px;height:46px}.side{min-height:56px;font-size:15px}.shoot{grid-template-columns:1fr 64px 1fr}.hrow .plate{height:44px;font-size:24px}.hrow .ib{height:44px}}
+@media(orientation:landscape) and (max-height:600px){#cam.large .ctl{grid-row:1/3;grid-column:2;align-content:space-evenly}#cam{display:grid;grid-template:auto 1fr/1fr minmax(300px,38%)}.chead{grid-column:2}.vf{grid-area:1/1/3/2}.ctl{gap:4px;padding:4px 8px;align-content:space-between;overflow:auto}.strip,.strip .th{height:46px}.strip .th{width:46px}.lab p,.side.next svg{display:none}#cam .labels button{min-height:44px;font-size:14px}.hcount b{font-size:16px}.hcount span{display:none}.shutter{width:64px;height:64px}.shutter i{width:46px;height:46px}.side{min-height:56px;font-size:15px}.shoot{grid-template-columns:1fr 64px 1fr}.hrow .plate{height:44px;font-size:24px}.hrow .ib{height:44px}}
+
+.grow{position:absolute;right:8px;bottom:8px;width:44px;padding:0;justify-content:center}
+#cam.large .chead,#cam.large .strip,#cam.large .lab p{display:none}#cam.large .vf{padding-top:env(safe-area-inset-top)}
+#view .big{touch-action:none;overflow:hidden}#view .big img{will-change:transform}
 
 /* helaian */
 dialog{border:0;padding:0;color:inherit}dialog::backdrop{background:#0009}

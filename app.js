@@ -4,7 +4,7 @@ const IC = {
   back: '<path d="M15 5l-7 7 7 7"/>', fwd: '<path d="M9 5l7 7-7 7"/>', down: '<path d="M6 9l6 6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   undo: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10H9"/>', img: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 3-3 4 4"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>', torch: '<path d="M13 3L6 13h5l-1 8 7-11h-5z"/>', cam: '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-  more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', bin: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', turn: '<path d="M19 5v5h-5M19 10a7 7 0 10 1 5"/>', move: '<path d="M4 7h10M4 12h7M4 17h10M17 9l3 3-3 3M20 12h-7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
+  more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', bin: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', turn: '<path d="M19 5v5h-5M19 10a7 7 0 10 1 5"/>', move: '<path d="M4 7h10M4 12h7M4 17h10M17 9l3 3-3 3M20 12h-7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', less: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const n2 = (n, w) => `${n} ${w}`;
@@ -96,16 +96,19 @@ async function camOpen() {
   }
 }
 document.addEventListener('visibilitychange', () => { if (screenName !== 'cam') return; if (document.hidden) { camStop(); } else camOpen(); });
-const drawZoom = () => $('#zoom').innerHTML = zoomSteps().map(z => `<button data-a="zoom" data-z="${z}" class="${Math.abs(K.zoom - z) < .05 ? 'on' : ''}">${z}×</button>`).join('');
+// Butang yang paling hampir dengan zum semasa menunjukkan nilai sebenar, contohnya 1.6×.
+const drawZoom = () => { const a = zoomSteps(), near = a.filter(z => z <= K.zoom + .04).at(-1) ?? a[0]; $('#zoom').innerHTML = a.map(z => `<button data-a="zoom" data-z="${z}" class="${z === near ? 'on' : ''}">${z === near ? Math.round(K.zoom * 10) / 10 : z}×</button>`).join(''); };
+camPinch($('#vf'), drawZoom);
+const setBig = () => { const on = P.big !== false; cam.classList.toggle('large', on); $('#bBig').innerHTML = ic(on ? 'less' : 'full'); $('#bBig').setAttribute('aria-label', on ? 'Tunjuk semua kawalan' : 'Besarkan kamera'); };
 const plateHTML = h => `<span>${esc(houseName(h))}</span>`;
 function drawCam() {
-  const l = lane(S.lid), h = house(S.hid); if (!l || !h) return;
+  const l = lane(S.lid), h = house(S.hid); if (!l || !h) return; setBig();
   const hs = housesOf(l.id), i = hs.indexOf(h), ps = photosOf(h.id);
   if (!ps.some(p => p.id === S.sel)) S.sel = ps.at(-1)?.id || null;
   const cur = ps.find(p => p.id === S.sel), last = cur && cur === ps.at(-1);
   $('#laneBtn').innerHTML = `<b>${esc(laneName(l))}</b>${ic('down')}`;
   $('#plate').innerHTML = plateHTML(h); $('#plate').classList.toggle('auto', h.auto); $('#plate').classList.toggle('word', !h.no || houseName(h).length > 5);
-  $('#hcount').innerHTML = `<b>${n2(ps.length, 'gambar')}</b><span>${h.auto ? 'Nombor cadangan' : `Rumah ${i + 1} dari ${hs.length}`}</span>`;
+  $('#hcount').innerHTML = `<b>${n2(ps.length, 'gambar')}</b><span>${P.big !== false ? esc((h.auto ? 'Cadangan, ' : '') + laneName(l)) : h.auto ? 'Nombor cadangan' : `Rumah ${i + 1} dari ${hs.length}`}</span>`;
   $('#bPrev').disabled = i < 1; $('#bFwd').disabled = i >= hs.length - 1;
   $('#strip').innerHTML = ps.length ? ps.map(p => `<button class="th${p.id === S.sel ? ' on' : ''}" data-a="thumb" data-id="${p.id}" aria-label="Gambar ${esc(p.label || 'belum label')}"><img src="${thumbURL(p)}" alt=""><i class="${p.label ? '' : 'none'}">${p.label || '?'}</i></button>`).join('') : '<p>Snap mana-mana sudut dahulu. Label tidak wajib.</p>';
   $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -250,9 +253,19 @@ async function openView(id) {
   vid = id; const p = S.photos.find(x => x.id === id); if (!p) return view.close();
   const ps = photosOf(p.hid), i = ps.indexOf(p); await p.saving; const b = await get('full', id); if (vid !== id) return; if (vu) URL.revokeObjectURL(vu); vu = b && URL.createObjectURL(b);
   view.innerHTML = `<header><button class="ib" data-a="vclose" aria-label="Tutup">${ic('x')}</button><p><b>${esc(houseName(house(p.hid)))}</b><span>${new Date(p.t).toLocaleString('ms-MY', { dateStyle: 'medium', timeStyle: 'short' })}</span></p><span>${i + 1}/${ps.length}</span></header><div class="big">${vu ? `<img src="${vu}" alt="Gambar ${esc(p.label)}">` : '<p>Gambar tidak dapat dibaca.</p>'}<button class="ib l" data-a="vgo" data-id="${ps[i - 1]?.id || ''}" ${i ? '' : 'disabled'} aria-label="Sebelum">${ic('back')}</button><button class="ib r" data-a="vgo" data-id="${ps[i + 1]?.id || ''}" ${ps[i + 1] ? '' : 'disabled'} aria-label="Selepas">${ic('fwd')}</button></div><div class="labels">${LABELS.map(x => `<button data-a="vlabel" data-l="${x}" class="${p.label === x ? 'on' : ''}">${x}</button>`).join('')}</div><div class="row"><button class="btn" data-a="vturn">${ic('turn')}Pusing</button><button class="btn" data-a="vmove">${ic('move')}Pindah</button><button class="btn" data-a="vdel">${ic('bin')}Buang</button></div>`;
-  if (!view.open) { view.showModal(); arm(); }
+  zoomImg(view.querySelector('.big')); if (!view.open) { view.showModal(); arm(); }
 }
 view.onclose = () => { vid = null; if (vu) URL.revokeObjectURL(vu); vu = null; view.innerHTML = ''; screenName === 'cam' ? drawCam() : draw(); };
+// GUI dikunci daripada zum, jadi gambar ada zum sendiri: cubit, seret, atau ketuk dua kali.
+function zoomImg(box) {
+  const im = box.querySelector('img'); if (!im) return; const pt = new Map(); let s = 1, x = 0, y = 0, tap = 0;
+  const set = () => { const mx = box.clientWidth * (s - 1) / 2, my = box.clientHeight * (s - 1) / 2; x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); im.style.transform = `translate(${x}px,${y}px) scale(${s})`; };
+  const mid = () => { const a = [...pt.values()], r = box.getBoundingClientRect(); return { x: a.reduce((t, p) => t + p.x, 0) / a.length - r.x - r.width / 2, y: a.reduce((t, p) => t + p.y, 0) / a.length - r.y - r.height / 2, d: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 }; };
+  const to = (n, m) => { n = Math.max(1, Math.min(6, n)); x = m.x - (m.x - x) * n / s; y = m.y - (m.y - y) * n / s; s = n; };
+  box.onpointerdown = e => { if (e.target.closest('button')) return; pt.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pt.size === 1) { if (e.timeStamp - tap < 300) { to(s > 1 ? 1 : 2.5, mid()); set(); tap = 0; } else tap = e.timeStamp; } else tap = 0; };
+  box.onpointermove = e => { if (!pt.has(e.pointerId)) return; const a = mid(); pt.set(e.pointerId, { x: e.clientX, y: e.clientY }); const b = mid(); x += b.x - a.x; y += b.y - a.y; if (a.d) to(s * b.d / a.d, b); set(); };
+  box.onpointerup = box.onpointercancel = box.onpointerleave = e => pt.delete(e.pointerId);
+}
 async function turn(p) {
   const bm = await createImageBitmap(await get('full', p.id)), c = drawTo(bm, bm.width, bm.height, 1, 90, 1e5); bm.close();
   const [f, t] = await Promise.all([toBlob(c, .92), toBlob(smallOf(c), .75)]); if (p.url?.startsWith('blob:')) URL.revokeObjectURL(p.url);
@@ -316,7 +329,7 @@ const A = {
   shoot: () => shoot(P.lid, P.hid, 'proj'), shootLane: d => shoot(d.id, null, 'proj'), shootSemak: () => { pick = null; shoot(semakLid, null, 'semak'); }, shootHouse: d => shoot(house(d.id).lid, d.id, 'semak'),
   bin: () => go('sampah'), export: exportSheet,
   // kamera
-  snap, nextH, prevH: () => step(-1), fwdH: () => step(1), housePick, lanePick, retryCam: camOpen, torch: async () => { await camTorch(); $('#bTorch').classList.toggle('on', K.torch); },
+  bigCam: () => { saveP({ big: P.big === false }); drawCam(); }, snap, nextH, prevH: () => step(-1), fwdH: () => step(1), housePick, lanePick, retryCam: camOpen, torch: async () => { await camTorch(); $('#bTorch').classList.toggle('on', K.torch); },
   gallery: () => $('#fGal').click(), native: () => $('#fNat').click(), zoom: async d => { await camZoom(+d.z); drawZoom(); },
   numSheet: async () => { await numSheet(house(S.hid)); drawCam(); }, numHouse: async d => { const keepH = S.hid; await numSheet(house(d.id)); S.hid = keepH; draw(); },
   thumb: d => { if (S.sel === d.id) openView(d.id); else { S.sel = d.id; drawCam(); } },
@@ -355,6 +368,7 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) location.reload(); });
 }
+addEventListener('contextmenu', e => { if (e.target.closest('img,button,video')) e.preventDefault(); });
 addEventListener('unhandledrejection', e => fail(e.reason));
 
 for (const [id, h] of Object.entries({ camBack: ic('back'), bPrev: ic('back'), bFwd: ic('fwd'), bUndo: ic('undo') + 'Undo', bGal: ic('img') + 'Galeri', bNat: ic('phone') + 'Kamera telefon', bTorch: ic('torch') })) $('#' + id).innerHTML = h;

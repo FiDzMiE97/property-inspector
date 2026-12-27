@@ -62,14 +62,16 @@ async function makeZip(lanes, tick, stop) {
   const z = new Zip(), root = clean(S.proj.name), rows = [['Lorong', 'Rumah', 'Nombor cadangan', ...LABELS, 'Belum label', 'Catatan'].map(csv).join(',')], dirs = new Set();
   for (const l of lanes) {
     let dir = clean(laneName(l)); for (let i = 2; dirs.has(dir.toLowerCase()); i++) dir = clean(laneName(l)) + ' ' + i; dirs.add(dir.toLowerCase());
-    const cnt = {};
+    const used = new Set();
     for (const h of filled(l.id)) {
-      const ps = photosOf(h.id), nm = clean(houseName(h)).replace(/ /g, '-');
+      const ps = photosOf(h.id), nm = clean(houseName(h)).replace(/ /g, '-'), cnt = {};
+      // Setiap rumah satu folder. Nombor yang berulang dapat folder berasingan supaya gambar tidak bercampur.
+      const base = /^\d/.test(houseName(h)) ? 'No ' + clean(houseName(h)) : clean(houseName(h)); let sub = base; for (let i = 2; used.has(sub.toLowerCase()); i++) sub = `${base} - ${i}`; used.add(sub.toLowerCase());
       for (const p of ps) {
         if (stop()) return null;
         await p.saving; const b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
         const k = `${nm}_${p.label || 'BelumLabel'}`, kk = k.toLowerCase(); cnt[kk] = (cnt[kk] || 0) + 1;
-        await z.add(`${root}/${dir}/${k}_${cnt[kk]}.jpg`, b, p.t); tick();
+        await z.add(`${root}/${dir}/${sub}/${k}_${cnt[kk]}.jpg`, b, p.t); tick();
       }
       rows.push([laneName(l), houseName(h), h.auto ? 'Ya' : '', ...LABELS.map(x => ps.filter(p => p.label === x).length), ps.filter(p => !p.label).length, h.note].map(csv).join(','));
     }
