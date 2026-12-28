@@ -303,21 +303,45 @@ function progress(t, n) {
 }
 const mb = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.ceil(b / 1e3) + ' KB';
 function saveFile(f) { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 120000); }
+async function directSheet(fs, L, t0) {
+  const gs = shareGroups(fs), can = g => { try { return !!navigator.canShare?.({ files: g.map(x => x.f) }); } catch { return false; } }; let run = false; const pickDir = !!window.showDirectoryPicker;
+  await sheet(`<h2>Gambar sudah siap</h2>${pickDir ? `<button class="btn wide pri" data-k="dir">Simpan dalam folder ikut rumah</button><p class="hint">Pilih atau cipta satu folder, contohnya dalam Documents. App akan buat folder ${esc(clean(S.proj.name))}, kemudian lorong dan rumah di dalamnya.</p>` : ''}<button class="btn wide ${pickDir ? '' : 'pri'}" data-k="all">Simpan ke Muat Turun, tanpa folder</button><p class="hint" id="dst">${fs.length} gambar. Nama lorong dan rumah ditulis pada nama fail.</p>${can(gs[0]) ? `<p class="cap">Atau kongsi terus, sehingga 10 gambar setiap kali</p>${gs.map((g, i) => `<div class="file" data-r="${i}"><p><b>${esc(g[0].h === g.at(-1).h ? g[0].h : `${g[0].h} hingga ${g.at(-1).h}`)}</b><span>${n2(g.length, 'gambar')}</span></p><button class="btn" data-k="g${i}">Kongsi</button></div>`).join('')}` : ''}<button class="btn wide" data-v="">Selesai</button>`, async k => {
+    if (k === 'dir') {
+      if (run) return; let top; try { top = await window.showDirectoryPicker({ mode: 'readwrite', id: 'inspector' }); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Folder tidak dapat dibuka. Pilih folder lain'); return; }
+      run = true; const e = $('#dst'); awake(true);
+      try {
+        const r = await writeFolders(top, fs, n => { e.textContent = `${n} dari ${fs.length} gambar disimpan. Jangan tutup skrin ini.`; }, () => !e.isConnected || !dlg.open);
+        if (r.cut) return toast(`Dihentikan selepas ${r.n} gambar`, true);
+        for (const l of L) if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); }
+        e.textContent = `Siap. ${r.n} gambar disimpan dan disemak dalam folder ${r.name}.`; toast(`${r.n} gambar disimpan`);
+      } catch (x) { e.textContent = 'Belum lengkap. Cuba folder lain atau guna Muat Turun.'; fail(x, 'Folder tidak dapat ditulis'); } finally { run = false; awake(false); }
+      return;
+    }
+    if (k === 'all') {
+      if (run) return; run = true; const e = $('#dst'); let n = 0;
+      for (const x of fs) { if (!e.isConnected || !dlg.open) return toast(`Dihentikan selepas ${n} gambar`, true); saveFile(x.f); e.textContent = `${++n} dari ${fs.length} dihantar ke Muat Turun. Jangan tutup skrin ini.`; await new Promise(r => setTimeout(r, 400)); }
+      e.textContent = `${n} gambar dihantar ke Muat Turun. Semak jumlahnya dalam Galeri sebelum memadam projek.`; run = false; return;
+    }
+    const i = +k.slice(1); try { await navigator.share({ files: gs[i].map(x => x.f) }); dlg.querySelector(`[data-r="${i}"]`)?.classList.add('done'); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Tidak dapat dikongsi. Guna Simpan'); }
+  });
+}
 async function exportSheet() {
   await Promise.allSettled(S.photos.map(p => p.saving));
   const ls = S.lanes.filter(l => lanePhotos(l.id).length); if (!ls.length) return toast('Belum ada gambar untuk dieksport');
   const some = ls.some(unsaved), bare = ls.reduce((a, l) => a + lanePhotos(l.id).filter(p => !p.label).length, 0); let ids = [];
   const p = sheet(`<h2>Eksport</h2>${bare ? `<p class="hint">${bare} gambar belum dilabel. Nama failnya akan tertulis BelumLabel.</p>` : ''}<div class="checks">${ls.map(l => `<label><input type="checkbox" value="${l.id}" ${!some || unsaved(l) ? 'checked' : ''}><span><b>${esc(laneName(l))}</b> ${n2(lanePhotos(l.id).length, 'gambar')}${unsaved(l) ? '' : ', sudah dieksport'}</span></label>`).join('')}</div>
-  <button class="btn wide pri" data-v="zip">ZIP, satu fail setiap lorong</button><button class="btn wide" data-v="pdf">PDF, laporan gambar</button><button class="btn wide" data-v="bak">Sandaran, boleh dipulihkan semula</button><p class="hint">Sandaran boleh dibuka semula dalam app ini, atau digabungkan dengan projek staff lain.</p>`);
+  <button class="btn wide pri" data-v="zip">ZIP ikut lorong, gambar penuh</button><button class="btn wide" data-v="ringan">ZIP ringan, gambar dikecilkan</button><p class="hint">ZIP melebihi 100 MB dipecahkan supaya lebih mudah dibuka di telefon. ZIP ringan sesuai untuk WhatsApp. Gambar asal dalam app tidak berubah.</p><button class="btn wide" data-v="terus">Gambar dalam folder rumah, tanpa ZIP</button><p class="hint">Guna ini jika telefon tidak dapat membuka ZIP.</p><button class="btn wide" data-v="pdf">PDF, laporan gambar</button><button class="btn wide" data-v="bak">Sandaran, boleh dipulihkan semula</button><p class="hint">Sandaran boleh dibuka semula dalam app ini, atau digabungkan dengan projek staff lain.</p>`);
   const v = await p; if (!v) return; ids = [...dlg.querySelectorAll('.checks input:checked')].map(i => i.value);
   const L = ls.filter(l => ids.includes(l.id)); if (!L.length) return toast('Pilih sekurang-kurangnya satu lorong');
-  const t0 = Date.now(), who = P.staff ? '_' + clean(P.staff) : '', base = clean(S.proj.name), n = L.reduce((a, l) => a + lanePhotos(l.id).length, 0), bar = progress({ zip: 'Membuat ZIP', pdf: 'Membuat PDF', bak: 'Membuat sandaran' }[v], n), out = [];
+  const t0 = Date.now(), who = P.staff ? '_' + clean(P.staff) : '', base = clean(S.proj.name), n = L.reduce((a, l) => a + lanePhotos(l.id).length, 0), bar = progress({ zip: 'Membuat ZIP', ringan: 'Membuat ZIP ringan', terus: 'Menyediakan gambar', pdf: 'Membuat PDF', bak: 'Membuat sandaran' }[v], n), out = [];
   try {
-    if (v === 'zip') { const used = new Set(); for (const l of L) { const b = await makeZip([l], bar.tick, bar.stop); if (!b) return toast('Eksport dibatalkan'); let nm = `${base}_${clean(laneName(l))}`; while (used.has(nm.toLowerCase())) nm += ' 2'; used.add(nm.toLowerCase()); out.push({ f: new File([b], `${nm}${who}_${ymd()}.zip`, { type: 'application/zip' }), ls: [l] }); } }
+    if (v === 'terus') { const fs = await directFiles(L, bar.tick, bar.stop); return fs ? directSheet(fs, L, t0) : toast('Eksport dibatalkan'); }
+    if (v === 'zip' || v === 'ringan') { const light = v === 'ringan', used = new Set(); for (const l of L) { const z = await makeZip(l, bar.tick, bar.stop, light); if (!z) return toast('Eksport dibatalkan'); let nm = `${base}_${clean(laneName(l))}`; while (used.has(nm.toLowerCase())) nm += ' 2'; used.add(nm.toLowerCase()); z.forEach((b, i) => out.push({ f: new File([b], `${nm}${light ? '_ringan' : ''}${who}_${ymd()}${z.length > 1 ? `_Bahagian ${i + 1} dari ${z.length}` : ''}.zip`, { type: 'application/zip' }), ls: light ? [] : [l] })); } }
     else { const b = v === 'pdf' ? await makePdf(L, P.staff, bar.tick, bar.stop) : await makeBackup(L, bar.tick, bar.stop); if (!b) return toast('Eksport dibatalkan'); out.push({ f: new File([b], v === 'pdf' ? `${base}${L.length === 1 ? '_' + clean(laneName(L[0])) : ''}${who}_${ymd()}.pdf` : `Sandaran_${base}${who}_${ymd()}.zip`, { type: b.type }), ls: v === 'pdf' ? [] : L }); }
   } catch (e) { bar.end(); return fail(e, 'Eksport gagal'); }
   const can = f => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
-  const mark = async i => { for (const l of out[i].ls) { if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); } } dlg.querySelector(`[data-r="${i}"]`)?.classList.add('done'); };
+  // Lorong dikira sudah dieksport hanya bila semua bahagiannya disimpan.
+  const mark = async i => { out[i].ok = true; for (const l of out[i].ls) if (out.every(o => o.ok || !o.ls.includes(l))) { if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); } } dlg.querySelector(`[data-r="${i}"]`)?.classList.add('done'); };
   await sheet(`<h2>Fail sudah siap</h2>${out.map((o, i) => `<div class="file" data-r="${i}"><p><b>${esc(o.f.name)}</b><span>${mb(o.f.size)}</span></p><button class="btn pri" data-k="d${i}">Simpan</button>${can(o.f) ? `<button class="btn" data-k="h${i}">Kongsi</button>` : ''}</div>`).join('')}<p class="hint">Fail disimpan dalam folder Muat Turun. ${out.some(o => !can(o.f)) ? 'Chrome tidak membenarkan ZIP dikongsi terus, jadi lampirkan fail itu dari Drive, WhatsApp atau emel.' : ''}</p><button class="btn wide" data-v="">Selesai</button>`, async k => {
     const i = +k.slice(1), f = out[i].f;
     if (k[0] === 'd') { saveFile(f); await mark(i); } else try { await navigator.share({ files: [f], title: f.name }); await mark(i); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Tidak dapat dikongsi. Tekan Simpan'); }

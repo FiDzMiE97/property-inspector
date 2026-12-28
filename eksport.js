@@ -13,10 +13,11 @@ class Zip {
     const tm = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, dt = Math.max(0, d.getFullYear() - 1980) << 9 | d.getMonth() + 1 << 5 | d.getDate();
     const mid = v => { v.setUint16(0, 20, true); v.setUint16(2, 0x800, true); v.setUint16(4, 0, true); v.setUint16(6, tm, true); v.setUint16(8, dt, true); v.setUint32(10, crc, true); v.setUint32(14, blob.size, true); v.setUint32(18, blob.size, true); v.setUint16(22, nm.length, true); };
     const L = new ArrayBuffer(30), lv = new DataView(L); lv.setUint32(0, 0x04034b50, true); mid(new DataView(L, 4));
-    const C = new ArrayBuffer(46), cv = new DataView(C); cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); mid(new DataView(C, 6)); cv.setUint32(42, this.off, true);
+    const C = new ArrayBuffer(46), cv = new DataView(C); cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); mid(new DataView(C, 6)); cv.setUint32(38, name.endsWith('/') ? 0x10 : 0, true); cv.setUint32(42, this.off, true);
     this.parts.push(L, nm, blob); this.cd.push(C, nm); this.off += 30 + nm.length + blob.size; this.n++;
     if (this.off > 3.9e9 || this.n > 65000) throw new Error('Terlalu besar untuk satu ZIP. Pilih lebih sedikit lorong.');
   }
+  dir(name) { return this.add(name, ''); } // folder ditulis berasingan kerana ada app fail yang memerlukannya
   done() {
     const cl = this.cd.reduce((a, x) => a + (x.byteLength), 0), E = new ArrayBuffer(22), v = new DataView(E);
     v.setUint32(0, 0x06054b50, true); v.setUint16(8, this.n, true); v.setUint16(10, this.n, true); v.setUint32(12, cl, true); v.setUint32(16, this.off, true);
@@ -58,26 +59,67 @@ async function salvage(file) {
 
 /* ---------- ZIP ikut lorong ---------- */
 const csv = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-async function makeZip(lanes, tick, stop) {
-  const z = new Zip(), root = clean(S.proj.name), rows = [['Lorong', 'Rumah', 'Nombor cadangan', ...LABELS, 'Belum label', 'Catatan'].map(csv).join(',')], dirs = new Set();
-  for (const l of lanes) {
-    let dir = clean(laneName(l)); for (let i = 2; dirs.has(dir.toLowerCase()); i++) dir = clean(laneName(l)) + ' ' + i; dirs.add(dir.toLowerCase());
-    const used = new Set();
-    for (const h of filled(l.id)) {
-      const ps = photosOf(h.id), nm = clean(houseName(h)).replace(/ /g, '-'), cnt = {};
-      // Setiap rumah satu folder. Nombor yang berulang dapat folder berasingan supaya gambar tidak bercampur.
-      const base = /^\d/.test(houseName(h)) ? 'No ' + clean(houseName(h)) : clean(houseName(h)); let sub = base; for (let i = 2; used.has(sub.toLowerCase()); i++) sub = `${base} - ${i}`; used.add(sub.toLowerCase());
-      for (const p of ps) {
-        if (stop()) return null;
-        await p.saving; const b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
-        const k = `${nm}_${p.label || 'BelumLabel'}`, kk = k.toLowerCase(); cnt[kk] = (cnt[kk] || 0) + 1;
-        await z.add(`${root}/${dir}/${sub}/${k}_${cnt[kk]}.jpg`, b, p.t); tick();
-      }
-      rows.push([laneName(l), houseName(h), h.auto ? 'Ya' : '', ...LABELS.map(x => ps.filter(p => p.label === x).length), ps.filter(p => !p.label).length, h.note].map(csv).join(','));
+// Sesetengah app fail di telefon RAM kecil tumbang bila membuka ZIP besar, jadi ZIP dipecahkan antara rumah.
+// Setiap bahagian ialah ZIP lengkap yang boleh dibuka sendiri. Pulangan: senarai ZIP, atau null jika dibatalkan.
+const PARTMAX = 100e6;
+async function lightJpeg(b) {
+  const bm = await createImageBitmap(b), c = drawTo(bm, bm.width, bm.height, 1, 0, 1600); bm.close();
+  const out = await toBlob(c, .75); c.width = 0; return out;
+}
+async function makeZip(l, tick, stop, light) {
+  const root = clean(S.proj.name), dir = clean(laneName(l)), used = new Set(), out = []; let z, rows;
+  const open = async () => { z = new Zip(); rows = [['Lorong', 'Rumah', 'Nombor cadangan', ...LABELS, 'Belum label', 'Catatan'].map(csv).join(',')]; await z.dir(`${root}/`); await z.dir(`${root}/${dir}/`); };
+  const shut = async () => { await z.add(`${root}/senarai rumah ${dir}${out.length ? ' ' + (out.length + 1) : ''}.csv`, '\ufeff' + rows.join('\r\n')); out.push(z.done()); };
+  await open(); let has = false;
+  for (const h of filled(l.id)) {
+    const ps = photosOf(h.id), nm = clean(houseName(h)).replace(/ /g, '-'), cnt = {}, files = [];
+    // Setiap rumah satu folder. Nombor yang berulang dapat folder berasingan supaya gambar tidak bercampur.
+    const base = /^\d/.test(houseName(h)) ? 'No ' + clean(houseName(h)) : clean(houseName(h)); let sub = base; for (let i = 2; used.has(sub.toLowerCase()); i++) sub = `${base} - ${i}`; used.add(sub.toLowerCase());
+    for (const p of ps) {
+      if (stop()) return null;
+      await p.saving; let b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
+      if (light) b = await lightJpeg(b);
+      const k = `${nm}_${p.label || 'BelumLabel'}`, kk = k.toLowerCase(); cnt[kk] = (cnt[kk] || 0) + 1; files.push([`${k}_${cnt[kk]}.jpg`, b, p.t]);
     }
+    if (has && z.off + files.reduce((a, f) => a + f[1].size, 0) > PARTMAX) { await shut(); await open(); }
+    const at = `${root}/${dir}/${sub}/`; await z.dir(at); has = true;
+    for (const [n, b, t] of files) { if (stop()) return null; await z.add(at + n, b, t); tick(); }
+    rows.push([laneName(l), houseName(h), h.auto ? 'Ya' : '', ...LABELS.map(x => ps.filter(p => p.label === x).length), ps.filter(p => !p.label).length, h.note].map(csv).join(','));
   }
-  await z.add(`${root}/senarai rumah${lanes.length === 1 ? ' ' + clean(laneName(lanes[0])) : ''}.csv`, '\ufeff' + rows.join('\r\n'));
-  return z.done();
+  await shut(); return out;
+}
+
+// Gambar terus tanpa ZIP, untuk telefon yang app failnya tidak dapat membuka ZIP.
+async function directFiles(lanes, tick, stop) {
+  const out = [], used = new Set(), dirs = new Set();
+  const uniq = (set, n) => { let x = n; for (let i = 2; set.has(x.toLowerCase()); i++) x = `${n} - ${i}`; set.add(x.toLowerCase()); return x; };
+  for (const l of lanes) { const dir = uniq(dirs, clean(laneName(l))), subs = new Set(); for (const h of filled(l.id)) { const sub = uniq(subs, (/^\d/.test(houseName(h)) ? 'No ' : '') + clean(houseName(h))), cnt = {}; for (const p of photosOf(h.id)) {
+    if (stop()) return null;
+    await p.saving; const b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
+    const base = `${clean(laneName(l))}_${clean(houseName(h))}_${p.label || 'BelumLabel'}`; let n = 1; while (used.has(`${base}_${n}`.toLowerCase())) n++; used.add(`${base}_${n}`.toLowerCase());
+    out.push({ f: new File([b], `${base}_${n}.jpg`, { type: 'image/jpeg', lastModified: p.t }), h: `${laneName(l)}, ${houseName(h)}`, dir, sub, name: `${clean(houseName(h)).replace(/ /g, '-')}_${p.label || 'BelumLabel'}_${cnt[p.label] = (cnt[p.label] || 0) + 1}.jpg` }); tick();
+  } } }
+  return out;
+}
+// Tulis terus ke folder pilihan staff: Projek / Lorong / Rumah. Folder sedia ada tidak pernah ditulis ganti.
+async function writeFolders(top, fs, tick, stop) {
+  const want = clean(S.proj.name); let name = want;
+  for (let i = 2; ; i++) { try { await top.getDirectoryHandle(name); } catch (e) { if (e.name === 'NotFoundError') break; if (e.name !== 'TypeMismatchError') throw e; } name = `${want} - ${i}`; }
+  const root = await top.getDirectoryHandle(name, { create: true }); let n = 0;
+  for (const x of fs) {
+    if (stop()) return { n, name, cut: true };
+    const d = await (await root.getDirectoryHandle(x.dir, { create: true })).getDirectoryHandle(x.sub, { create: true });
+    const h = await d.getFileHandle(x.name, { create: true }), w = await h.createWritable(); await w.write(x.f); await w.close();
+    if ((await h.getFile()).size !== x.f.size) throw new Error(`${x.sub}/${x.name} tidak lengkap`);
+    tick(++n);
+  }
+  return { n, name };
+}
+// Chrome mengehadkan bilangan dan saiz fail bagi setiap kongsi, jadi gambar dibahagi kepada kumpulan kecil.
+function shareGroups(fs) {
+  const out = []; let size = 0;
+  for (const x of fs) { if (!out.length || out.at(-1).length >= 10 || size + x.f.size > 45e6) { out.push([]); size = 0; } out.at(-1).push(x); size += x.f.size; }
+  return out;
 }
 
 /* ---------- PDF ---------- */
