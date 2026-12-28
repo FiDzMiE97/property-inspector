@@ -12,7 +12,7 @@ const n2 = (n, w) => `${n} ${w}`;
 /* ---------- keadaan skrin ---------- */
 let P = {}; try { P = JSON.parse(localStorage.getItem('pinspect') || '{}'); } catch {}
 const saveP = o => { Object.assign(P, o); try { localStorage.setItem('pinspect', JSON.stringify(P)); } catch {} };
-let screenName = 'home', guard = false, undoStack = [], pending = 0, pick = null, onlyBare = false, semakLid = null, camFrom = 'proj', waitingSW = null, bip = null;
+let screenName = 'home', guard = false, undoStack = [], pending = 0, pick = null, onlyBare = false, semakLid = null, camFrom = 'proj', newVer = false, verTxt = '', bip = null;
 
 function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); try { if (e.matches(':popover-open')) e.hidePopover(); e.showPopover(); } catch {} clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', bad ? 6000 : 2600); }
 function arm() { if (!guard && (screenName !== 'home' || dlg.open || view.open)) { try { history.pushState({ g: 1 }, ''); guard = true; } catch {} } }
@@ -59,11 +59,12 @@ async function drawHome() {
   }));
   const sp = await space(); if (screenName !== 'home') return;
   page.innerHTML = `<header class="top"><h1>Property Inspector</h1><button class="ib" data-a="settings" aria-label="Tetapan">${ic('more')}</button></header>
-  ${waitingSW ? `<div class="note"><span>Versi baru sudah sedia.</span><button class="btn small" data-a="update">Kemas kini</button></div>` : ''}
+  ${newVer ? `<div class="note"><span>Versi baru sudah sedia.</span><button class="btn small" data-a="update">Kemas kini</button></div>` : ''}
   ${bip ? `<div class="note"><span>Pasang di skrin utama supaya boleh dibuka tanpa internet.</span><button class="btn small" data-a="install">Pasang</button></div>` : ''}
   ${sp && sp.free < 4e8 ? `<div class="note warn"><span>Ruang hampir penuh. Tinggal lebih kurang ${sp.shots} gambar.</span></div>` : ''}
   ${rows.length ? `<ul class="list">${rows.map(({ p, n, l, un }) => `<li><button class="item" data-a="openProj" data-id="${p.id}"><b>${esc(p.name)}</b><span>${esc([p.loc, n2(l, 'lorong'), n2(n, 'gambar')].filter(Boolean).join(', '))}</span>${n && un ? `<em>${un} lorong belum dieksport</em>` : ''}</button></li>`).join('')}</ul>`
     : `<div class="empty"><img class="logo" src="icon-192.png" alt=""><h2>Snap bebas, susun kemudian</h2><p>Cipta projek, ambil gambar rumah, dan tekan Rumah seterusnya bila siap. Gambar disimpan dalam telefon ini.</p></div>`}
+  ${'serviceWorker' in navigator ? `<button class="btn wide plain ver" data-a="semakVersi"><span>Semak versi baru${verTxt ? `<small>Versi ${esc(verTxt)}</small>` : ''}</span></button>` : ''}
   <div class="foot"><button class="btn" data-a="restore">Pulihkan sandaran</button><button class="btn yel" data-a="newProj">${ic('plus')}Projek baru</button></div>`;
 }
 
@@ -372,7 +373,7 @@ const A = {
   newProj: async () => { const f = await form('Projek baru', [{ k: 'n', l: 'Nama projek', ph: 'Cth: Taman Melawati Fasa 2', v: '', need: 1 }, { k: 'c', l: 'Lokasi (tidak wajib)', ph: 'Cth: Melaka Tengah', v: '' }], 'Cipta'); if (!f?.n) return; const p = { id: uid(), name: f.n, loc: f.c, created: Date.now() }; await put('projects', p); navigator.storage?.persist?.().catch(() => {}); await openProj(p.id); },
   openProj: d => openProj(d.id), restore: () => $('#fRes').click(),
   settings: async () => { const sp = await space(), f = await form('Tetapan', [{ k: 's', l: 'Nama staff', ph: 'Cth: Ali', v: P.staff || '', h: `Nama ini ditulis pada fail eksport supaya fail setiap staff tidak bertindih.${sp ? ` Ruang dianggarkan cukup untuk ${sp.shots.toLocaleString('ms-MY')} gambar lagi.` : ''}` }]); if (f) saveP({ staff: f.s }); },
-  install: async () => { const b = bip; bip = null; await b?.prompt(); draw(); }, update: () => { reloading = true; waitingSW?.postMessage('skip'); },
+  install: async () => { const b = bip; bip = null; await b?.prompt(); draw(); },
   projMenu: async () => {
     const v = await sheet(`<h2>${esc(S.proj.name)}</h2><button class="btn wide" data-v="ren">Tukar nama projek</button><button class="btn wide" data-v="bin">Tong sampah</button><button class="btn wide plain redt" data-v="del">Padam projek</button>`);
     if (v === 'ren') { const f = await form('Projek', [{ k: 'n', l: 'Nama projek', v: S.proj.name, ph: '', need: 1 }, { k: 'c', l: 'Lokasi', v: S.proj.loc, ph: '' }]); if (f?.n) { S.proj.name = f.n; S.proj.loc = f.c; await put('projects', S.proj); draw(); } }
@@ -417,16 +418,28 @@ const busyA = new Set(), FREE = new Set(['snap', 'undo', 'label', 'thumb', 'vgo'
 try { const bc = new BroadcastChannel('pinspect'); bc.postMessage('buka'); bc.onmessage = () => { camStop(); if (dlg.open) dlg.close(); if (view.open) view.close(); if (!$('#other')) document.body.insertAdjacentHTML('beforeend', '<div id="other"><h2>App dibuka di tetingkap lain</h2><p>Teruskan di sana, atau tekan butang ini untuk guna di sini.</p><button class="btn pri" onclick="location.reload()">Guna di sini</button></div>'); }; } catch {}
 
 /* ---------- pasang dan kemas kini ---------- */
-let reloading = false;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); bip = e; if (screenName === 'home') draw(); });
 addEventListener('appinstalled', () => { bip = null; if (screenName === 'home') draw(); });
+// sw.js membanding fail di internet dengan salinan dalam telefon. Tiada nombor versi untuk dinaikkan.
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(r => {
-    const chk = () => { if (r.waiting && navigator.serviceWorker.controller) { waitingSW = r.waiting; if (screenName === 'home') draw(); } };
-    chk(); r.addEventListener('updatefound', () => r.installing?.addEventListener('statechange', chk));
-    addEventListener('online', () => r.update().catch(() => {}));
-  }).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const beritahu = t => toast(t), tulisVersi = t => { verTxt = t; if (screenName === 'home') draw(); }, tunjuk = () => { if (newVer) return; newVer = true; if (screenName === 'home') draw(); };
+  const tanya=(t,had)=>new Promise(async ok=>{ setTimeout(()=>ok(null),had); try { const r=await navigator.serviceWorker.ready, c=new MessageChannel(); c.port1.onmessage=e=>ok(e.data); r.active.postMessage(t,[c.port2]) } catch { ok(null) } });
+  const tarikhVersi=v=>new Date(v).toLocaleString('ms-MY',{dateStyle:'medium',timeStyle:'short'});
+  let v0=0, akhir=0; const mula=async()=>{ const r=await tanya('versi',8000); if (r?.v&&!v0) { v0=r.v; tulisVersi(tarikhVersi(v0)) } };
+  const semakVersi=async tekan=>{ akhir=Date.now(); const r=navigator.onLine===false?null:await tanya('semak',45000), ada=!!r&&(r.s==='baru'||!!v0&&!!r.v&&r.v!==v0);
+    if (ada) tunjuk(); else if (tekan) beritahu(!r||r.s==='gagal'?'Tak dapat semak versi baru. Cuba lagi bila ada internet.':'Anda sudah guna versi terkini.') };
+  const pasangVersi=async()=>{ await tanya('pakai',15000); try { sessionStorage.barudikemas='1' } catch {} location.reload() };
+  A.semakVersi = async () => { toast('Sedang menyemak versi baru'); await semakVersi(true); };
+  A.update = async () => {
+    if (pending) toast('Menunggu gambar siap disimpan'); await Promise.allSettled(S.photos.map(p => p.saving)); // jangan muat semula sebelum gambar selamat
+    toast('Mengemas kini'); await pasangVersi();
+  };
+  addEventListener('load',()=>setTimeout(()=>{ mula(); semakVersi() },2500));
+  navigator.serviceWorker.addEventListener('controllerchange',mula);
+  document.addEventListener('visibilitychange',()=>{ if (!document.hidden&&Date.now()-akhir>300000) semakVersi() }); // app dibuka semula dari latar belakang
+  addEventListener('online',()=>semakVersi()); setInterval(()=>{ if (!document.hidden&&Date.now()-akhir>1200000) semakVersi() },60000); // app yang dibiarkan terbuka
+  addEventListener('load', () => setTimeout(() => { try { if (sessionStorage.barudikemas) { delete sessionStorage.barudikemas; toast('Inspector sudah dikemas kini'); } } catch {} }, 600));
 }
 addEventListener('contextmenu', e => { if (e.target.closest('img,button,video')) e.preventDefault(); });
 addEventListener('unhandledrejection', e => fail(e.reason));

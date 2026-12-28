@@ -9,6 +9,6 @@ Buka alamat app dalam Chrome dan tekan **Pasang**. Selepas itu app boleh dibuka 
 Gambar disimpan dalam telefon sahaja. Eksport ZIP, PDF atau sandaran sebelum membuang app atau memadam data Chrome. Jangan muat naik gambar tapak ke repository ini.
 
 ## Kemas kini
-Bila fail app diubah, naikkan nombor `pinspect-9` dalam `sw.js`.
+Push sahaja, tiada nombor versi untuk dinaikkan. App membanding failnya dengan yang di internet dan menunjukkan **Versi baru sudah sedia** di senarai projek. Kalau butang tak ditekan, versi baru masuk sendiri bila app dibuka semula. Fail baru yang app perlukan mesti ditambah dalam `F` di `sw.js`.
 
 Fon: Fira Sans, lesen SIL Open Font License 1.1.
