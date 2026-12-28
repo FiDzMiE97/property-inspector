@@ -4,7 +4,7 @@ const IC = {
   back: '<path d="M15 5l-7 7 7 7"/>', fwd: '<path d="M9 5l7 7-7 7"/>', down: '<path d="M6 9l6 6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   undo: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10H9"/>', img: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 3-3 4 4"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>', torch: '<path d="M13 3L6 13h5l-1 8 7-11h-5z"/>', cam: '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-  more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', bin: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', turn: '<path d="M19 5v5h-5M19 10a7 7 0 10 1 5"/>', move: '<path d="M4 7h10M4 12h7M4 17h10M17 9l3 3-3 3M20 12h-7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', less: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
+  more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', bin: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', turn: '<path d="M19 5v5h-5M19 10a7 7 0 10 1 5"/>', move: '<path d="M4 7h10M4 12h7M4 17h10M17 9l3 3-3 3M20 12h-7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', ok: '<path d="M5 13l4 4L19 7"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', less: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const n2 = (n, w) => `${n} ${w}`;
@@ -14,7 +14,7 @@ let P = {}; try { P = JSON.parse(localStorage.getItem('pinspect') || '{}'); } ca
 const saveP = o => { Object.assign(P, o); try { localStorage.setItem('pinspect', JSON.stringify(P)); } catch {} };
 let screenName = 'home', guard = false, undoStack = [], pending = 0, pick = null, onlyBare = false, semakLid = null, camFrom = 'proj', waitingSW = null, bip = null;
 
-function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', bad ? 6000 : 2600); }
+function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); try { if (e.matches(':popover-open')) e.hidePopover(); e.showPopover(); } catch {} clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', bad ? 6000 : 2600); }
 function arm() { if (!guard && (screenName !== 'home' || dlg.open || view.open)) { try { history.pushState({ g: 1 }, ''); guard = true; } catch {} } }
 addEventListener('popstate', () => { guard = false; if (dlg.open) dlg.close(); else if (view.open) view.close(); else if (screenName !== 'home') up(); arm(); });
 
@@ -22,11 +22,11 @@ let sheetDone = null;
 // Helaian bawah. Butang data-v memulangkan nilai; onact mengendalikan butang data-k tanpa menutup.
 function sheet(html, onact) {
   if (dlg.open) { sheetDone?.(null); sheetDone = null; dlg.close(); }
-  dlg.innerHTML = html; dlg.showModal(); arm();
+  delete dlg.dataset.busy; dlg.innerHTML = html; dlg.showModal(); arm();
   return new Promise(ok => {
     let val = null; sheetDone = ok;
     dlg.onclick = e => {
-      if (e.target === dlg) return dlg.close();
+      if (e.target === dlg) return dlg.dataset.busy ? null : dlg.close(); // sentuhan di luar tidak membatalkan kerja yang sedang berjalan
       const v = e.target.closest('[data-v]'); if (v) { val = v.dataset.v; return dlg.close(); }
       const k = e.target.closest('[data-k]'); if (k) onact?.(k.dataset.k, k);
     };
@@ -298,32 +298,49 @@ function drawBin() {
 
 /* ---------- eksport ---------- */
 function progress(t, n) {
-  let i = 0, stop = false; sheet(`<h2>${esc(t)}</h2><progress id="pg" max="${n || 1}" value="0"></progress><p id="pgt">0 dari ${n}</p><button class="btn wide" data-v="">Batal</button>`).then(() => stop = true);
+  let i = 0, stop = false; sheet(`<h2>${esc(t)}</h2><progress id="pg" max="${n || 1}" value="0"></progress><p id="pgt">0 dari ${n}</p><button class="btn wide" data-v="">Batal</button>`).then(() => stop = true); dlg.dataset.busy = 1;
   return { tick: () => { i++; if ($('#pg')) { $('#pg').value = i; $('#pgt').textContent = `${i} dari ${n}`; } }, stop: () => stop, end: () => { if ($('#pg')) dlg.close(); } };
 }
 const mb = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.ceil(b / 1e3) + ' KB';
 function saveFile(f) { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 120000); }
+// Status besar dalam helaian: sedang berjalan, siap atau gagal. Pengguna mesti sentiasa nampak hasil butang yang ditekan.
+function status(kind, title, text = '', n = 0, max = 0) {
+  const e = $('#dst'); if (!e) return;
+  const g = e.querySelector('progress');
+  if (kind === 'run' && max && g) { e.querySelector('b').textContent = title; e.querySelector('p').textContent = text; g.max = max; g.value = n; return; }
+  e.className = 'stat ' + kind; e.hidden = false;
+  e.innerHTML = `${kind === 'run' ? '<i class="spin"></i>' : ic(kind === 'ok' ? 'ok' : 'x')}<div><b>${esc(title)}</b><p>${esc(text)}</p>${kind === 'run' && max ? `<progress max="${max}" value="${n}"></progress>` : ''}</div>`;
+  if (kind !== 'run') navigator.vibrate?.(kind === 'ok' ? 40 : [80, 60, 80]); e.scrollIntoView({ block: 'nearest' });
+}
+function rowDone(i, msg, btn, txt) { const r = dlg.querySelector(`[data-r="${i}"]`); if (!r) return; r.classList.add('done'); r.querySelector('em').textContent = msg; if (btn) btn.innerHTML = ic('ok') + txt; }
 async function directSheet(fs, L, t0) {
   const gs = shareGroups(fs), can = g => { try { return !!navigator.canShare?.({ files: g.map(x => x.f) }); } catch { return false; } }; let run = false; const pickDir = !!window.showDirectoryPicker;
-  await sheet(`<h2>Gambar sudah siap</h2>${pickDir ? `<button class="btn wide pri" data-k="dir">Simpan dalam folder ikut rumah</button><p class="hint">Pilih atau cipta satu folder, contohnya dalam Documents. App akan buat folder ${esc(clean(S.proj.name))}, kemudian lorong dan rumah di dalamnya.</p>` : ''}<button class="btn wide ${pickDir ? '' : 'pri'}" data-k="all">Simpan ke Muat Turun, tanpa folder</button><p class="hint" id="dst">${fs.length} gambar. Nama lorong dan rumah ditulis pada nama fail.</p>${can(gs[0]) ? `<p class="cap">Atau kongsi terus, sehingga 10 gambar setiap kali</p>${gs.map((g, i) => `<div class="file" data-r="${i}"><p><b>${esc(g[0].h === g.at(-1).h ? g[0].h : `${g[0].h} hingga ${g.at(-1).h}`)}</b><span>${n2(g.length, 'gambar')}</span></p><button class="btn" data-k="g${i}">Kongsi</button></div>`).join('')}` : ''}<button class="btn wide" data-v="">Selesai</button>`, async k => {
+  // Semasa menyimpan, butang lain dikunci dan Selesai menjadi Batal.
+  const lock = on => { run = on; on ? dlg.dataset.busy = 1 : delete dlg.dataset.busy; dlg.querySelectorAll('[data-k]').forEach(b => b.disabled = on); const x = dlg.querySelector('#dend'); if (x) x.textContent = on ? 'Batal' : 'Selesai'; awake(on); };
+  await sheet(`<h2>Simpan ${fs.length} gambar</h2><div id="dst" role="status" hidden></div>${pickDir ? `<button class="btn wide pri" data-k="dir">Simpan dalam folder ikut rumah</button><p class="hint">Pilih atau cipta satu folder, contohnya dalam Documents. App akan buat folder ${esc(clean(S.proj.name))}, kemudian lorong dan rumah di dalamnya.</p>` : ''}<button class="btn wide ${pickDir ? '' : 'pri'}" data-k="all">Simpan ke Muat Turun, tanpa folder</button><p class="hint">Nama lorong dan rumah ditulis pada nama fail.</p>${can(gs[0]) ? `<p class="cap">Atau kongsi terus, sehingga 10 gambar setiap kali</p>${gs.map((g, i) => `<div class="file" data-r="${i}"><p><b>${esc(g[0].h === g.at(-1).h ? g[0].h : `${g[0].h} hingga ${g.at(-1).h}`)}</b><span>${n2(g.length, 'gambar')}</span><em></em></p><button class="btn" data-k="g${i}">Kongsi</button></div>`).join('')}` : ''}<button class="btn wide" id="dend" data-v="">Selesai</button>`, async (k, btn) => {
+    if (run) return; const e = $('#dst'), gone = () => !e.isConnected || !dlg.open;
     if (k === 'dir') {
-      if (run) return; let top; try { top = await window.showDirectoryPicker({ mode: 'readwrite', id: 'inspector' }); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Folder tidak dapat dibuka. Pilih folder lain'); return; }
-      run = true; const e = $('#dst'); awake(true);
+      status('run', 'Pilih folder', 'Pilih atau cipta folder, kemudian tekan Guna folder ini.'); lock(true); let top;
+      try { top = await window.showDirectoryPicker({ mode: 'readwrite', id: 'inspector' }); }
+      catch (x) { lock(false); return status('bad', 'Belum disimpan', x.name === 'AbortError' ? 'Folder tidak dipilih. Tekan Simpan sekali lagi.' : 'Folder itu tidak dapat dibuka. Cipta folder baru dalam Documents dan cuba lagi.'); }
+      if (gone()) return;
       try {
-        const r = await writeFolders(top, fs, n => { e.textContent = `${n} dari ${fs.length} gambar disimpan. Jangan tutup skrin ini.`; }, () => !e.isConnected || !dlg.open);
-        if (r.cut) return toast(`Dihentikan selepas ${r.n} gambar`, true);
+        status('run', 'Sedang menyimpan', `0 dari ${fs.length} gambar`, 0, fs.length);
+        const r = await writeFolders(top, fs, n => status('run', 'Sedang menyimpan', `${n} dari ${fs.length} gambar`, n, fs.length), gone);
+        if (r.cut) return toast(`Dihentikan. ${r.n} dari ${fs.length} gambar sempat disimpan.`, true);
         for (const l of L) if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); }
-        e.textContent = `Siap. ${r.n} gambar disimpan dan disemak dalam folder ${r.name}.`; toast(`${r.n} gambar disimpan`);
-      } catch (x) { e.textContent = 'Belum lengkap. Cuba folder lain atau guna Muat Turun.'; fail(x, 'Folder tidak dapat ditulis'); } finally { run = false; awake(false); }
+        lock(false); btn.innerHTML = ic('ok') + 'Sudah disimpan'; status('ok', `Siap. ${r.n} gambar disimpan`, `Dalam folder ${top.name ? top.name + ' > ' : ''}${r.name}. Semua fail sudah disemak.`);
+      } catch (x) { console.error(x); lock(false); status('bad', 'Belum lengkap', 'Folder tidak dapat ditulis sepenuhnya. Semak ruang telefon, cuba folder lain, atau guna Muat Turun.'); }
       return;
     }
     if (k === 'all') {
-      if (run) return; run = true; const e = $('#dst'); let n = 0;
-      for (const x of fs) { if (!e.isConnected || !dlg.open) return toast(`Dihentikan selepas ${n} gambar`, true); saveFile(x.f); e.textContent = `${++n} dari ${fs.length} dihantar ke Muat Turun. Jangan tutup skrin ini.`; await new Promise(r => setTimeout(r, 400)); }
-      e.textContent = `${n} gambar dihantar ke Muat Turun. Semak jumlahnya dalam Galeri sebelum memadam projek.`; run = false; return;
+      lock(true); let n = 0; status('run', 'Sedang menghantar ke Muat Turun', `0 dari ${fs.length} gambar`, 0, fs.length);
+      for (const x of fs) { if (gone()) return toast(`Dihentikan selepas ${n} gambar`, true); saveFile(x.f); n++; status('run', 'Sedang menghantar ke Muat Turun', `${n} dari ${fs.length} gambar. Jika Chrome bertanya, tekan Benarkan.`, n, fs.length); await new Promise(r => setTimeout(r, 400)); }
+      lock(false); btn.innerHTML = ic('ok') + 'Sudah dihantar'; return status('ok', `${n} gambar dihantar ke Muat Turun`, 'Semak jumlahnya dalam folder Download sebelum memadam projek.');
     }
-    const i = +k.slice(1); try { await navigator.share({ files: gs[i].map(x => x.f) }); dlg.querySelector(`[data-r="${i}"]`)?.classList.add('done'); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Tidak dapat dikongsi. Guna Simpan'); }
+    const i = +k.slice(1); try { await navigator.share({ files: gs[i].map(x => x.f) }); rowDone(i, 'Sudah dikongsi', btn, 'Kongsi lagi'); } catch (x) { if (x.name !== 'AbortError') fail(x, 'Tidak dapat dikongsi. Guna Simpan'); }
   });
+  delete dlg.dataset.busy; if (run) awake(false);
 }
 async function exportSheet() {
   await Promise.allSettled(S.photos.map(p => p.saving));
@@ -335,16 +352,16 @@ async function exportSheet() {
   const L = ls.filter(l => ids.includes(l.id)); if (!L.length) return toast('Pilih sekurang-kurangnya satu lorong');
   const t0 = Date.now(), who = P.staff ? '_' + clean(P.staff) : '', base = clean(S.proj.name), n = L.reduce((a, l) => a + lanePhotos(l.id).length, 0), bar = progress({ zip: 'Membuat ZIP', ringan: 'Membuat ZIP ringan', terus: 'Menyediakan gambar', pdf: 'Membuat PDF', bak: 'Membuat sandaran' }[v], n), out = [];
   try {
-    if (v === 'terus') { const fs = await directFiles(L, bar.tick, bar.stop); return fs ? directSheet(fs, L, t0) : toast('Eksport dibatalkan'); }
+    if (v === 'terus') { const fs = await directFiles(L, bar.tick, bar.stop); if (!fs) return toast('Eksport dibatalkan'); await directSheet(fs, L, t0); if (screenName !== 'cam') draw(); return; }
     if (v === 'zip' || v === 'ringan') { const light = v === 'ringan', used = new Set(); for (const l of L) { const z = await makeZip(l, bar.tick, bar.stop, light); if (!z) return toast('Eksport dibatalkan'); let nm = `${base}_${clean(laneName(l))}`; while (used.has(nm.toLowerCase())) nm += ' 2'; used.add(nm.toLowerCase()); z.forEach((b, i) => out.push({ f: new File([b], `${nm}${light ? '_ringan' : ''}${who}_${ymd()}${z.length > 1 ? `_Bahagian ${i + 1} dari ${z.length}` : ''}.zip`, { type: 'application/zip' }), ls: light ? [] : [l] })); } }
     else { const b = v === 'pdf' ? await makePdf(L, P.staff, bar.tick, bar.stop) : await makeBackup(L, bar.tick, bar.stop); if (!b) return toast('Eksport dibatalkan'); out.push({ f: new File([b], v === 'pdf' ? `${base}${L.length === 1 ? '_' + clean(laneName(L[0])) : ''}${who}_${ymd()}.pdf` : `Sandaran_${base}${who}_${ymd()}.zip`, { type: b.type }), ls: v === 'pdf' ? [] : L }); }
   } catch (e) { bar.end(); return fail(e, 'Eksport gagal'); }
   const can = f => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
   // Lorong dikira sudah dieksport hanya bila semua bahagiannya disimpan.
-  const mark = async i => { out[i].ok = true; for (const l of out[i].ls) if (out.every(o => o.ok || !o.ls.includes(l))) { if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); } } dlg.querySelector(`[data-r="${i}"]`)?.classList.add('done'); };
-  await sheet(`<h2>Fail sudah siap</h2>${out.map((o, i) => `<div class="file" data-r="${i}"><p><b>${esc(o.f.name)}</b><span>${mb(o.f.size)}</span></p><button class="btn pri" data-k="d${i}">Simpan</button>${can(o.f) ? `<button class="btn" data-k="h${i}">Kongsi</button>` : ''}</div>`).join('')}<p class="hint">Fail disimpan dalam folder Muat Turun. ${out.some(o => !can(o.f)) ? 'Chrome tidak membenarkan ZIP dikongsi terus, jadi lampirkan fail itu dari Drive, WhatsApp atau emel.' : ''}</p><button class="btn wide" data-v="">Selesai</button>`, async k => {
+  const mark = async i => { out[i].ok = true; for (const l of out[i].ls) if (out.every(o => o.ok || !o.ls.includes(l))) { if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); } } };
+  await sheet(`<h2>Fail sudah siap</h2>${out.map((o, i) => `<div class="file" data-r="${i}"><p><b>${esc(o.f.name)}</b><span>${mb(o.f.size)}</span><em></em></p><button class="btn pri" data-k="d${i}">Simpan</button>${can(o.f) ? `<button class="btn" data-k="h${i}">Kongsi</button>` : ''}</div>`).join('')}<p class="hint">Fail disimpan dalam folder Muat Turun. ${out.some(o => !can(o.f)) ? 'Chrome tidak membenarkan ZIP dikongsi terus, jadi lampirkan fail itu dari Drive, WhatsApp atau emel.' : ''}</p><button class="btn wide" data-v="">Selesai</button>`, async (k, btn) => {
     const i = +k.slice(1), f = out[i].f;
-    if (k[0] === 'd') { saveFile(f); await mark(i); } else try { await navigator.share({ files: [f], title: f.name }); await mark(i); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Tidak dapat dikongsi. Tekan Simpan'); }
+    if (k[0] === 'd') { saveFile(f); rowDone(i, 'Muat turun dimulakan. Fail ada dalam folder Download.', btn, 'Simpan lagi'); await mark(i); } else try { await navigator.share({ files: [f], title: f.name }); rowDone(i, 'Sudah dikongsi', btn, 'Kongsi lagi'); await mark(i); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Tidak dapat dikongsi. Tekan Simpan'); }
   });
   if (screenName !== 'cam') draw();
 }
@@ -389,6 +406,7 @@ const A = {
   unbin: async d => { const p = S.photos.find(x => x.id === d.id); await trash([p], 0); draw(); toast('Gambar dipulihkan'); },
   emptyBin: async () => { const b = S.photos.filter(p => p.del); if (await ask('Padam terus?', `${b.length} gambar dalam tong sampah tidak boleh dipulihkan selepas ini.`, 'Padam', 1)) { await wipePhotos(b); undoStack = []; draw(); } }
 };
+document.addEventListener('click', e => { if (e.target.closest('button')) navigator.vibrate?.(8); }, true); // setiap butang memberi getaran ringan
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const n = b.dataset.a; if (busyA.has(n)) return;
   const r = A[n]?.(b.dataset); if (!r?.then) return; if (!FREE.has(n)) busyA.add(n); r.catch(fail).finally(() => busyA.delete(n)); });
 // Ketukan berganda diabaikan sehingga tindakan pertama siap, kecuali snap dan label yang perlu laju.
