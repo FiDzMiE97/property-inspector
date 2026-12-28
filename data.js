@@ -46,6 +46,7 @@ const thumbURL = p => p.url || (p.url = p.thumb ? URL.createObjectURL(p.thumb) :
 
 /* ---------- projek ---------- */
 async function loadProject(pid) {
+  await Promise.allSettled(S.photos.map(p => p.saving)); // gambar yang masih disimpan mesti masuk DB dahulu
   for (const p of S.photos) if (p.url?.startsWith('blob:')) URL.revokeObjectURL(p.url);
   const proj = await get('projects', pid);
   if (!proj) return false;

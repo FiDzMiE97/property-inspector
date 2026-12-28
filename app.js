@@ -153,13 +153,16 @@ async function snap() {
   if (++shots % 10 === 1) { const s = await space(); if (s && s.shots < 150) toast(`Ruang hampir penuh. Tinggal lebih kurang ${s.shots} gambar.`, true); }
 }
 async function trash(list, on = 1) { list.forEach(p => p.del = on ? Date.now() : 0); await putPhotos(list); for (const l of new Set(list.map(p => house(p.hid)?.lid))) await touch(l); }
+const touchOf = async (list, more = []) => { for (const x of new Set([...list.map(p => house(p.hid)?.lid), ...more])) await touch(x); };
 async function setLabel(list, l) { list.forEach(p => p.label = l); await putPhotos(list); for (const x of new Set(list.map(p => house(p.hid)?.lid))) await touch(x); }
 async function nextH() {
   const hs = housesOf(S.lid), i = hs.findIndex(h => h.id === S.hid), was = S.hid;
   if (i < hs.length - 1) S.hid = hs[i + 1].id;
   else {
     if (!photosOf(S.hid).length) return toast('Rumah ini belum ada gambar. Tukar nombornya jika mahu langkau.');
-    const h = await newHouse(S.lid); S.hid = h.id;
+    // Tukar rumah serta-merta, sebelum storan siap, supaya snap yang laju tidak masuk rumah lama.
+    const w = newHouse(S.lid), h = S.houses.at(-1); S.hid = h.id;
+    try { await w; } catch (e) { S.houses = S.houses.filter(x => x !== h); S.hid = was; drawCam(); throw e; }
     undoable('Kembali ke rumah sebelum', async () => { if (!S.photos.some(p => p.hid === h.id)) await removeHouses([h.id]); S.lid = house(was)?.lid || S.lid; S.hid = was; });
   }
   S.sel = null; navigator.vibrate?.(15); drawCam();
@@ -206,7 +209,7 @@ async function moveTo(list) {
   const h = v === 'aft' ? await newHouse(house(list[0].hid).lid, house(list[0].hid)) : v === 'new' ? await newHouse(moveLid) : house(v), old = list.map(p => p.hid);
   if (!h) return false; list.forEach(p => p.hid = h.id); await putPhotos(list);
   for (const x of new Set([...old.map(i => house(i)?.lid), h.lid])) await touch(x);
-  undoable('Gambar dipindah semula', async () => { list.forEach((p, i) => p.hid = old[i]); await putPhotos(list); });
+  undoable('Gambar dipindah semula', async () => { list.forEach((p, i) => p.hid = old[i]); await putPhotos(list); await touchOf(list, [h.lid]); });
   toast(`Dipindah ke ${houseName(h)}`); return true;
 }
 dlg.addEventListener('change', e => { if (e.target.id === 'mvl') { const lid = e.target.value; dlg.querySelector('.plates').outerHTML = plates(lid); moveLid = lid; } });
@@ -214,7 +217,7 @@ let moveLid = null;
 
 /* ---------- import ---------- */
 async function importFiles(files, own) {
-  files = [...files]; if (!files.length) return; const hid0 = S.hid; let groups = [files.map(f => ({ f }))];
+  files = [...files]; if (!files.length) return; const hid0 = S.hid, lid0 = S.lid, pid0 = S.proj.id, same = () => S.proj?.id === pid0; let groups = [files.map(f => ({ f }))];
   if (files.length > 1) {
     toast('Membaca masa gambar'); const ts = []; for (const f of files) ts.push({ f, t: await shotTime(f) }); ts.sort((a, b) => a.t - b.t);
     let gap = 30; const cut = g => ts.reduce((a, x, i) => { if (!i || x.t - ts[i - 1].t > g * 1000) a.push([]); a.at(-1).push(x); return a; }, []);
@@ -223,12 +226,15 @@ async function importFiles(files, own) {
     cap(); $('#gap').oninput = e => { gap = +e.target.value; cap(); };
     const v = await p; if (!v) return; groups = v === 'split' ? cut(gap) : [ts];
   }
-  let ok = 0, bad = 0, hid = hid0, i = 0;
+  // Lorong dan projek asal dikunci, jadi gambar tidak tersasar jika skrin ditukar semasa import.
+  let ok = 0, bad = 0, hid = hid0, i = 0; const bar = files.length > 1 ? progress('Memasukkan gambar', files.length) : null, halt = () => !same() || bar?.stop();
   for (const g of groups) {
-    if (i++) hid = (await newHouse(S.lid)).id; else if (groups.length > 1 && photosOf(hid).length) hid = (await newHouse(S.lid)).id;
-    for (const x of g) { try { const c = await fileCanvas(x.f), p = keep(c, hid, x.t || Date.now()); (await p.saving) ? ok++ : bad++; if (own) undoable('Gambar dibuang ke tong sampah', () => trash([p])); } catch { bad++; } if (files.length > 1) toast(`${ok} dari ${files.length} gambar`); }
+    if (halt()) break;
+    if (i++) hid = (await newHouse(lid0)).id; else if (groups.length > 1 && photosOf(hid).length) hid = (await newHouse(lid0)).id;
+    for (const x of g) { if (halt()) break; try { const c = await fileCanvas(x.f); if (!same()) break; const p = keep(c, hid, x.t || Date.now()); (await p.saving) ? ok++ : bad++; if (own) undoable('Gambar dibuang ke tong sampah', () => trash([p])); } catch { bad++; } bar?.tick(); }
   }
-  S.hid = hid; drawCam(); if (bad) toast(`${bad} gambar tidak dapat dibaca. ${ok} berjaya.`, true); else if (files.length > 1) toast(`${ok} gambar dimasukkan`);
+  const cut = files.length - ok - bad; bar?.end(); if (same() && S.lid === lid0 && house(hid)) S.hid = hid; if (screenName === 'cam') drawCam();
+  if (cut) toast(`Import berhenti. ${ok} gambar masuk, ${cut} belum.`, true); else if (bad) toast(`${bad} gambar tidak dapat dibaca. ${ok} berjaya.`, true); else if (files.length > 1) toast(`${ok} gambar dimasukkan`);
 }
 $('#fGal').onchange = $('#fNat').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; await importFiles(f, 1); };
 $('#fRes').onchange = async e => {
@@ -280,8 +286,8 @@ function zoomImg(box) {
 }
 async function turn(p) {
   const bm = await createImageBitmap(await get('full', p.id)), c = drawTo(bm, bm.width, bm.height, 1, 90, 1e5); bm.close();
-  const [f, t] = await Promise.all([toBlob(c, .92), toBlob(smallOf(c), .75)]); if (p.url?.startsWith('blob:')) URL.revokeObjectURL(p.url);
-  Object.assign(p, { w: c.width, h: c.height, thumb: t, url: null }); await addPhoto(p, f); await touch(house(p.hid).lid); openView(p.id);
+  const [f, t] = await Promise.all([toBlob(c, .92), toBlob(smallOf(c), .75)]);
+  const n = { w: c.width, h: c.height, thumb: t }; await addPhoto({ ...p, ...n }, f); Object.assign(p, n, { url: null }); await touch(house(p.hid).lid); openView(p.id);
 }
 
 /* ---------- tong sampah ---------- */
@@ -351,7 +357,7 @@ const A = {
   semakLane: d => { semakLid = d.id; pick = pick && new Set(); draw(); }, onlyBare: () => { onlyBare = !onlyBare; draw(); }, pickMode: () => { pick = pick ? null : new Set(); draw(); },
   gthumb: d => { if (!pick) return openView(d.id); const on = !pick.has(d.id); on ? pick.add(d.id) : pick.delete(d.id); page.querySelector(`.th[data-id="${d.id}"]`)?.classList.toggle('on', on); page.querySelector('.foot').outerHTML = pickFoot(); },
   pickHouse: d => { const ps = photosOf(d.id).filter(p => !onlyBare || !p.label), a = ps.every(p => pick.has(p.id)); ps.forEach(p => a ? pick.delete(p.id) : pick.add(p.id)); draw(); },
-  bulk: async d => { const c = chosen(), was = c.map(p => p.label); await setLabel(c, d.l); undoable('Label dikembalikan', async () => { c.forEach((p, i) => p.label = was[i]); await putPhotos(c); }); pick = new Set(); draw(); toast(`${c.length} gambar ditanda ${d.l}`); },
+  bulk: async d => { const c = chosen(), was = c.map(p => p.label); await setLabel(c, d.l); undoable('Label dikembalikan', async () => { c.forEach((p, i) => p.label = was[i]); await putPhotos(c); await touchOf(c); }); pick = new Set(); draw(); toast(`${c.length} gambar ditanda ${d.l}`); },
   bulkMove: async () => { if (await moveTo(chosen())) pick = new Set(); draw(); }, bulkDel: async () => { const c = chosen(); await trash(c); undoable('Gambar dipulihkan', () => trash(c, 0)); pick = new Set(); draw(); toast(`${c.length} gambar dalam tong sampah`); },
   // lihat
   vclose: () => view.close(), vgo: d => openView(d.id), vlabel: async d => { const p = S.photos.find(x => x.id === vid); await setLabel([p], p.label === d.l ? '' : d.l); openView(p.id); },
