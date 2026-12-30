@@ -67,12 +67,16 @@ async function lightJpeg(b) {
   const out = await toBlob(c, .75); c.width = 0; return out;
 }
 const namaFail = (h, p, cnt) => { const k = clean(houseName(h)).replace(/ /g, '-') + (p.label ? '_' + p.label : ''), c = k.toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; return `${k}_${cnt[c]}.jpg`; };
+const failBukti = (h, i, n) => `${clean(houseName(h)).replace(/ /g, '-')}_belakang tiada akses${n > 1 ? '_' + (i + 1) : ''}.jpg`;
+async function salinanBukti(h, simpan) { // dikecilkan kerana satu gambar disalin ke banyak rumah
+  const out = [], ps = buktiOf(h); for (let i = 0; i < ps.length; i++) { await ps[i].saving; let b = simpan.get(ps[i].id); if (!b) { b = await get('full', ps[i].id); if (!b) continue; simpan.set(ps[i].id, b = await lightJpeg(b)); } out.push([failBukti(h, i, ps.length), b, ps[i].t]); } return out;
+}
 const folderRumah = h => (/^\d/.test(houseName(h)) ? 'No ' : '') + clean(houseName(h));
 const unik = (set, n) => { let x = n; for (let i = 2; set.has(x.toLowerCase()); i++) x = `${n} - ${i}`; set.add(x.toLowerCase()); return x; };
 // Satu taman sekali gus: Taman / Lorong / Rumah.
 async function makeZip(lanes, tick, stop, light) {
-  const root = clean(S.proj.name), out = [], dirs = new Set(); let z, rows, has = false, dalam;
-  const open = async () => { z = new Zip(); dalam = new Set(); rows = [['Lorong', 'Rumah', 'Jumlah gambar', ...LABELS, 'Catatan'].map(csv).join(',')]; await z.dir(`${root}/`); };
+  const root = clean(S.proj.name), out = [], dirs = new Set(), bukti = new Map(); let z, rows, has = false, dalam;
+  const open = async () => { z = new Zip(); dalam = new Set(); rows = [['Lorong', 'Rumah', 'Jumlah gambar', ...LABELS, 'Status belakang', 'Catatan'].map(csv).join(',')]; await z.dir(`${root}/`); };
   const shut = async () => { await z.add(`${root}/senarai rumah${out.length ? ' ' + (out.length + 1) : ''}.csv`, '\ufeff' + rows.join('\r\n')); out.push(z.done()); };
   await open();
   for (const l of [lanes].flat()) {
@@ -84,11 +88,12 @@ async function makeZip(lanes, tick, stop, light) {
         await p.saving; let b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
         if (light) b = await lightJpeg(b); files.push([namaFail(h, p, cnt), b, p.t]);
       }
+      const asal = files.length; files.push(...await salinanBukti(h, bukti));
       if (has && z.off + files.reduce((a, f) => a + f[1].size, 0) > PARTMAX) { await shut(); await open(); }
       if (!dalam.has(dir)) { dalam.add(dir); await z.dir(`${root}/${dir}/`); }
       const at = `${root}/${dir}/${sub}/`; await z.dir(at); has = true;
-      for (const [n, b, t] of files) { if (stop()) return null; await z.add(at + n, b, t); tick(); }
-      rows.push([laneName(l), houseName(h), ps.length, ...LABELS.map(x => ps.filter(p => p.label === x).length), h.note].map(csv).join(','));
+      for (const [i, [n, b, t]] of files.entries()) { if (stop()) return null; await z.add(at + n, b, t); if (i < asal) tick(); }
+      rows.push([laneName(l), houseName(h), ps.length, ...LABELS.map(x => ps.filter(p => p.label === x).length), statusB(h), h.note].map(csv).join(','));
     }
   }
   await shut(); return out;
@@ -96,12 +101,12 @@ async function makeZip(lanes, tick, stop, light) {
 
 // Gambar terus tanpa ZIP, untuk telefon yang app failnya tidak dapat membuka ZIP.
 async function directFiles(lanes, tick, stop) {
-  const out = [], dirs = new Set();
+  const out = [], dirs = new Set(), bukti = new Map();
   for (const l of lanes) { const dir = unik(dirs, clean(laneName(l))), subs = new Set(); for (const h of filled(l.id)) { const sub = unik(subs, folderRumah(h)), cnt = {}; for (const p of ikutSisi(photosOf(h.id))) {
     if (stop()) return null;
     await p.saving; const b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
     const name = namaFail(h, p, cnt); out.push({ f: new File([b], `${dir}_${sub === folderRumah(h) ? '' : sub + '_'}${name}`, { type: 'image/jpeg', lastModified: p.t }), h: `${laneName(l)}, ${houseName(h)}`, dir, sub, name }); tick();
-  } } }
+  } for (const [name, b, t] of await salinanBukti(h, bukti)) out.push({ f: new File([b], `${dir}_${sub === folderRumah(h) ? '' : sub + '_'}${name}`, { type: 'image/jpeg', lastModified: t }), h: `${laneName(l)}, ${houseName(h)}`, dir, sub, name }); } }
   return out;
 }
 // Tulis terus ke folder pilihan staff: Projek / Lorong / Rumah. Folder sedia ada tidak pernah ditulis ganti.
@@ -139,10 +144,10 @@ async function makePdf(lanes, staff, tick, stop) {
   T(M, y, [S.proj.loc, staff && 'Staff: ' + staff, 'Tarikh: ' + new Date().toLocaleDateString('ms-MY')].filter(Boolean).join('    ').slice(0, 110), 10); y -= 22;
   for (const l of lanes) for (const h of filled(l.id)) {
     const ps = photosOf(h.id).sort((a, b) => (LABELS.indexOf(a.label) + 1 || 9) - (LABELS.indexOf(b.label) + 1 || 9) || (sisi(a) > sisi(b)) - (sisi(a) < sisi(b)) || a.t - b.t);
-    const head = (h.note ? 40 : 28);
+    const nota = [h.bskip === 3 && !adaB(h) && 'Belakang tiada akses.', h.note].filter(Boolean).join(' '), head = (nota ? 40 : 28);
     for (let i = 0; i < ps.length; i += 2) {
       const need = RH + (i ? 0 : head); if (y - need < 34) { page(); if (i) { T(M, y - 12, `${laneName(l)}, ${houseName(h)} (sambungan)`.slice(0, 80), 10, 1); y -= 24; } }
-      if (!i) { pg.s += `0.04 0.3 0.64 rg ${M} ${(y - 20).toFixed(1)} ${W - 2 * M} 20 re f\n`; T(M + 8, y - 14.5, `${laneName(l)}, ${/^\d/.test(houseName(h)) ? 'No. ' : ''}${houseName(h)}`.slice(0, 75), 11, 1, '1 1 1'); if (h.note) T(M, y - 32, h.note.replace(/\s+/g, ' ').slice(0, 115), 9); y -= head; }
+      if (!i) { pg.s += `0.04 0.3 0.64 rg ${M} ${(y - 20).toFixed(1)} ${W - 2 * M} 20 re f\n`; T(M + 8, y - 14.5, `${laneName(l)}, ${/^\d/.test(houseName(h)) ? 'No. ' : ''}${houseName(h)}`.slice(0, 75), 11, 1, '1 1 1'); if (nota) T(M, y - 32, nota.replace(/\s+/g, ' ').slice(0, 115), 9); y -= head; }
       for (let j = 0; j < 2 && ps[i + j]; j++) {
         if (stop()) return null; const p = ps[i + j]; await p.saving; const b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
         const bm = await createImageBitmap(b), c = drawTo(bm, bm.width, bm.height, 1, 0, 1000); bm.close();

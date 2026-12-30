@@ -1,96 +1,234 @@
 // Pusing blok: depan Barisan 1, lorong belakang sekali jalan (kiri dan kanan), kemudian depan Barisan 2.
-// Keadaan disimpan dalam projek: { a, b, p, kiri, j, hb }. a dan b ialah lorong, p langkah 0 hingga 2, kiri = Barisan 1 di tangan kiri.
-// Depan dan belakang dipadankan ikut turutan: j ialah bilangan Next di lorong belakang, hb ialah rumah semasa Barisan 2.
+// Keadaan disimpan dalam projek.blok: a dan b ialah lorong, p langkah 0 hingga 2, kiri = Barisan 1 di tangan kiri semasa mula.
+// Depan dan belakang dipadankan ikut turutan. Setiap rumah yang tertinggal kekal sebagai kotak kosong supaya gambar susulan masuk ke tempat yang betul.
 const blok = () => { const b = S.proj?.blok; return b && lane(b.a) && lane(b.b) ? b : null; };
 const inBlok = () => { const b = blok(); return b && (S.lid === b.a || S.lid === b.b) ? b : null; };
-const inLorong = () => { const b = inBlok(); return b && b.p === 1 && !S.free ? b : null; };
-const saveBlok = b => { S.proj.blok = b; return put('projects', S.proj); };
+// Mod biasa: laluan belakang bagi satu barisan sahaja, disimpan ikut lorong dalam projek.bel.
+const inSolo = () => { const b = S.proj?.bel?.[S.lid]; return b?.on && !S.free && !inBlok() ? b : null; };
+const inLorong = () => { const b = inBlok(); return b ? b.p === 1 && !S.free ? b : null : inSolo(); };
+const simpanP = () => put('projects', S.proj), saveBlok = b => { S.proj.blok = b; return simpanP(); };
 // Semasa melukis skrin, gambar dikira sekali sahaja (idx) dan bukan diimbas semula bagi setiap rumah.
 let idx = null;
 const kira = h => (idx || kiraRumah()).get(h.id), has = (h, m) => !!kira(h)?.[m], live = h => !!kira(h);
 const walkA = b => { const k = idx || kiraRumah(), hs = housesOf(b.a); while (hs.length && !k.has(hs.at(-1).id)) hs.pop(); return hs; }; // rumah kosong di hujung tidak dikira
-const curA = b => { const w = walkA(b); return w[w.length - 1 - (b.j || 0)] || null; }; // b.j = bilangan Next di lorong belakang
-// Barisan 2 dilalui dari hujung, jadi setiap rumah baru diletak di hadapan. Hasilnya turutan sama dengan depan nanti. b.hb ialah rumah semasa.
-function takeB(b) {
-  const c = house(b.hb); if (c) return c; const f = housesOf(b.b)[0];
-  const h = { id: uid(), pid: S.proj.id, lid: b.b, no: '', auto: false, note: '', order: f ? f.order - 1 : 1 };
-  S.houses.push(h); b.hb = h.id; put('houses', h).catch(fail); saveBlok(b).catch(fail); return h;
+// Laluan belakang: dir -1 mula dari rumah hujung, 1 mula dari Rumah 1. i ialah rumah semasa Barisan 1, hb rumah semasa Barisan 2.
+const diproses = h => has(h, 'B') || !!h.bskip;
+const curA = b => walkA(b)[b.i] || null;
+const lepasA = b => { const n = walkA(b)[b.i + b.dir]; return n && !diproses(n) ? n : null; };
+const duaB = b => !!b.b && !b.habisB; // Barisan 2 wujud dan belum habis
+const segB = b => { const t = b.dir < 0 ? 'h' : 's'; return housesOf(b.b).filter(h => (h.seg || 'h') === t); };
+const keB = b => segB(b).filter(h => h.id !== b.hb).length + 1;
+function sisip(lid, ref, selepas, seg) {
+  const hs = housesOf(lid), i = ref ? hs.indexOf(ref) : -1, lo = !ref ? null : selepas ? ref : hs[i - 1], hi = !ref ? null : selepas ? hs[i + 1] : ref;
+  const h = { id: uid(), pid: S.proj.id, lid, no: '', auto: false, note: '', seg, order: lo && hi ? (lo.order + hi.order) / 2 : lo ? lo.order + 1 : hi ? hi.order - 1 : 1 };
+  S.houses.push(h); put('houses', h).catch(fail); return h;
 }
-let natK = null;
+// Dari hujung, setiap rumah baru Barisan 2 diletak sebelum yang tadi. Dari Rumah 1, selepasnya. Hasilnya turutan sama dengan depan.
+function takeB(b) {
+  const c = house(b.hb); if (c) return c; const hs = housesOf(b.b), g = segB(b), h = b.dir < 0 ? (g.length ? sisip(b.b, g[0], false, 'h') : sisip(b.b, hs.at(-1), true, 'h')) : (g.length ? sisip(b.b, g.at(-1), true, 's') : sisip(b.b, hs[0], false, 's'));
+  b.hb = h.id; simpanP().catch(fail); return h;
+}
 // Buang rumah kosong. Gambar yang ada dalam Tong sampah dipindah ke rumah jiran supaya masih boleh dipulihkan.
 async function buangKosong(hs, ke) {
   if (!hs.length || !ke) return; const ids = hs.map(h => h.id), ps = S.photos.filter(p => ids.includes(p.hid)); ps.forEach(p => p.hid = ke.id); await putPhotos(ps); await removeHouses(ids);
 }
 const hujung = async lid => { const hs = housesOf(lid), k = []; while (hs.length && !live(hs.at(-1))) k.push(hs.pop()); await buangKosong(k, hs.at(-1)); };
-const pangkal = async lid => { const hs = housesOf(lid), k = []; while (hs.length && !live(hs[0])) k.push(hs.shift()); await buangKosong(k, hs[0]); };
 
-const blokT = { a: 0, b: 0 };
-async function blokTake(k, src) {
-  const b = inLorong(); if (!b) return; const h = k === 'a' ? curA(b) : takeB(b); if (!h) return;
-  const tanya = has(h, 'B') && curiga(h.id); langkahSifar();
-  const p = keep(src, h.id, lastT = Math.max(Date.now(), lastT + 1), 'B');
-  undoable('Gambar dibuang ke tong sampah', () => trash([p])); drawCam();
-  if (!tanya || !await tanyaRumah(p, k === 'a' ? houseName(h) : 'rumah ke-' + (b.j + 1))) return;
-  const balik = majuLorong(b), to = k === 'a' ? curA(b) : takeB(b);
-  if (!to) { await balik(); drawCam(); return toast('Barisan 1 sudah habis, jadi gambar kekal di rumah terakhir.', true); }
-  p.hid = to.id; undoable('Gambar kembali ke rumah tadi', async () => { p.hid = h.id; await putPhotos([p]); await balik(); }); drawCam();
-  await putPhotos([p]); toast('Dipindah ke rumah baru');
+// Keadaan penuh laluan belakang disimpan sebelum setiap tindakan supaya Undo mengembalikan semuanya.
+const rumahBel = b => [...housesOf(b.a), ...(b.b ? housesOf(b.b) : [])];
+const potret = b => ({ j: JSON.stringify(b), hs: rumahBel(b).map(h => [h, h.bskip, h.bukti]) });
+const simpanB = async hs => { if (hs.length) await tx(['houses'], t => hs.forEach(h => t.objectStore('houses').put(h))); await simpanP(); };
+async function pulih(b, pt) {
+  const lama = new Set(pt.hs.map(x => x[0]));
+  for (const k of Object.keys(b)) delete b[k]; Object.assign(b, JSON.parse(pt.j));
+  for (const [h, s, k] of pt.hs) { if (s) h.bskip = s; else delete h.bskip; if (k) h.bukti = k; else delete h.bukti; }
+  for (const h of rumahBel(b).filter(h => !lama.has(h) && !live(h))) { const ke = housesOf(h.lid).find(x => x !== h); if (ke) await buangKosong([h], ke); else b.hb = h.id; }
+  S.isi = S.bukti = null; await simpanB(pt.hs.map(x => x[0]).filter(h => S.houses.includes(h)));
 }
-async function blokSnap(k) {
-  const b = inLorong(); if (!b || performance.now() - blokT[k] < 700) return;
-  if (k === 'a' && !curA(b)) return toast('Barisan 1 sudah habis. Teruskan sebelah lagi, atau tekan Depan B2.');
-  if (pending >= 5) return toast('Tunggu sekejap, gambar sedang disimpan');
-  if (!$('#cerr').hidden) { natK = k; return $('#fNat').click(); } // kamera langsung gagal: guna kamera telefon
-  const c = grab(); if (!c) return toast('Kamera belum sedia'); blokT[k] = performance.now();
-  navigator.vibrate?.(25); const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-  await blokTake(k, c);
+const tanda = (h, n) => { if (h && !has(h, 'B') && !h.bskip) h.bskip = n; };
+const siapDua = b => { const A = curA(b), B = house(b.hb); return (!A || diproses(A)) && (!duaB(b) || (B && diproses(B))); };
+function maju1(b, n) { // kedua-dua sisi gerak serentak; sisi tanpa gambar kekal sebagai kotak kosong
+  const A = curA(b), B = duaB(b) ? takeB(b) : null; tanda(A, n); tanda(B, n);
+  b.i = lepasA(b) ? b.i + b.dir : -1; b.hb = null; return [A, B].filter(Boolean);
 }
-// Next di lorong belakang menggerakkan kedua-dua sisi. Sisi tanpa gambar ditanda langkau supaya turutan kekal. Pulangan: fungsi untuk undur.
-function majuLorong(b) {
-  const A = curA(b), B = takeB(b), j = b.j || 0, a0 = A && !has(A, 'B'), b0 = !live(B); langkahSifar();
-  if (a0) A.bskip = 1; if (b0) B.bskip = 1; b.j = j + 1; b.hb = null;
-  const simpan = () => Promise.all([A && put('houses', A), put('houses', B), saveBlok(b)]); simpan().catch(fail);
-  return async () => {
-    const n = house(b.hb); if (n && n !== B && !live(n)) await buangKosong([n], B);
-    if (a0) delete A.bskip; if (b0) delete B.bskip; b.j = j; b.hb = B.id; await simpan();
-  };
+// Gambar diambil terus, atau melalui kamera telefon jika kamera langsung gagal.
+const ambilT = {}; let natCb = null;
+function ambil(k, cb) {
+  if (performance.now() - (ambilT[k] || -1e4) < 700) return; if (pending >= 5) return toast('Tunggu sekejap, gambar sedang disimpan');
+  if (!$('#cerr').hidden) { natCb = cb; return $('#fNat').click(); }
+  const c = grab(); if (!c) return toast('Kamera belum sedia'); ambilT[k] = performance.now();
+  navigator.vibrate?.(25); const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); return cb(c);
+}
+async function blokNative(file) { const cb = natCb; natCb = null; if (!file || !cb) return; try { await cb(await fileCanvas(file)); } catch (e) { fail(e, 'Gambar tidak dapat dibaca'); } }
+const rakam = (src, hid, m) => keep(src, hid, lastT = Math.max(Date.now(), lastT + 1), m);
+
+function blokSnap(k) {
+  const b = inLorong(); if (!b) return; const A = curA(b), B = house(b.hb);
+  if (k === 'a' && !A) return toast(b.solo ? 'Semua rumah sudah dilalui. Tekan Siap.' : 'Barisan 1 sudah habis. Teruskan sebelah lagi, atau tekan Depan B2.');
+  if (k === 'a' && has(A, 'B') && !lepasA(b)) return toast('Ini rumah terakhir Barisan 1. Snap sebelah lagi, atau tekan Next.');
+  if (k === 'b' && b.habisB) b.habisB = false;
+  return ambil(k, src => blokTake(b, k, src, B));
+}
+async function blokTake(b, k, src) {
+  const pt = potret(b), ubah = []; let miss = null; const c = k === 'a' ? curA(b) : takeB(b);
+  if (has(c, 'B')) { // sisi ini sudah ada gambar, jadi staff sudah di rumah sebelah dan sisi lagi satu tertinggal
+    miss = k === 'a' ? takeB(b) : curA(b); if (miss && diproses(miss)) miss = null; ubah.push(...maju1(b, 1));
+  }
+  const h = k === 'a' ? curA(b) : takeB(b); delete h.bskip; ubah.push(h); const p = rakam(src, h.id, 'B');
+  undoable('Gambar belakang dibuang', async () => { await trash([p]); await pulih(b, pt); });
+  if (siapDua(b)) ubah.push(...maju1(b, 1));
+  drawCam(); await simpanB([...new Set(ubah)]);
+  if (miss) await tertinggal(b, miss, k === 'a' ? 'b' : 'a');
+  if (b.solo && b.i < 0) await soloStep(2);
+}
+const pihak = (b, k) => (k === 'a') === (b.kiri === b.dir < 0) ? 'kiri' : 'kanan';
+function namaB(b, h) {
+  if (h.lid === b.a) return houseName(h); if (b.p !== 1 || h.seg === 's') return 'Rumah ' + (housesOf(h.lid).indexOf(h) + 1);
+  const g = housesOf(h.lid).filter(x => (x.seg || 'h') === 'h'); return 'rumah ke-' + (g.length - g.indexOf(h));
+}
+// Soalan wajib dijawab: diletak di atas, jauh dari butang Snap, dan dikunci sekejap supaya jari yang masih menekan tidak terjawab.
+async function wajib(html) {
+  for (;;) {
+    const w = sheet(html); dlg.dataset.busy = 1; dlg.classList.add('atas'); dlg.querySelectorAll('.btn').forEach(x => x.disabled = true); setTimeout(() => dlg.querySelectorAll('.btn').forEach(x => x.disabled = false), 500);
+    const v = await w; dlg.classList.remove('atas'); if (v) return v; if (screenName !== 'cam' || $('#other')) return '';
+  }
+}
+const gbr = p => p ? `<img data-p="${p.id}" src="${thumbURL(p) || KOSONG}" alt="">` : '';
+async function tertinggal(b, h, k) {
+  const nm = namaB(b, h), depan = photosOf(h.id).find(p => sisi(p) === 'A'), g = k === 'b' ? segB(b) : [], sbl = g[g.indexOf(h) - b.dir], tadi = sbl && photosOf(sbl.id).at(-1);
+  const v = await wajib(`<h2>Sebelah ${pihak(b, k)}, ${esc(nm)} tertinggal</h2>${depan || tadi ? `<div class="dua satu"><figure>${gbr(depan || tadi)}<figcaption>${depan ? 'Depan rumah ini' : 'Rumah sebelum yang tertinggal'}</figcaption></figure></div>` : ''}<button class="btn wide hotb" data-v="isi">Snap sekarang</button><button class="btn wide" data-v="tak">Tak dapat snap</button>${k === 'b' ? '<button class="btn wide" data-v="habis">Barisan ini dah habis</button>' : ''}`);
+  if (v === 'isi') { S.isi = { hid: h.id, m: 'B', nama: `${pihak(b, k)}<br>${esc(nm)}` }; return drawCam(); }
+  if (v === 'tak') { h.bskip = 2; return simpanB([h]); }
+  if (v === 'habis') { const pt = potret(b); b.habisB = true; const x = [h, house(b.hb)].filter(q => q && !live(q)); b.hb = null; const ke = housesOf(b.b).find(q => !x.includes(q)); if (ke) await buangKosong(x, ke); else await removeHouses(x.map(q => q.id)); if (siapDua(b)) maju1(b, 1); await simpanP(); drawCam(); toast('Barisan 2 ditanda habis. Tekan butang snapnya jika masih ada.'); }
 }
 let lorongT = 0;
-function blokNext() {
+async function blokNext() {
   const b = inLorong(); if (!b || performance.now() - lorongT < 400) return; lorongT = performance.now();
-  const c = house(b.hb); if (!curA(b) && !(c && live(c))) return toast('Barisan 1 sudah habis. Jika Barisan 2 juga habis, tekan Depan B2.');
-  undoable('Kembali ke rumah tadi', majuLorong(b)); navigator.vibrate?.(15); drawCam();
+  if (!curA(b) && !live({ id: b.hb })) return b.solo ? soloStep(2) : toast('Barisan 1 sudah habis. Jika Barisan 2 juga habis, tekan Depan B2.');
+  const pt = potret(b), hs = maju1(b, 2); undoable('Kembali ke rumah tadi', () => pulih(b, pt)); navigator.vibrate?.(15); drawCam(); await simpanB(hs);
+  if (b.solo && b.i < 0) await soloStep(2);
 }
-async function blokNative(file) {
-  const k = natK; natK = null; if (!file) return;
-  try { const c = await fileCanvas(file); blokTake(k, c); } catch (e) { fail(e, 'Gambar tidak dapat dibaca'); }
+
+/* ---------- mengisi kotak kosong ---------- */
+function isiSnap() {
+  const q = S.isi; if (!q || !house(q.hid)) return;
+  return ambil('isi', async src => {
+    const h = house(q.hid), was = h.bskip; if (q.m === 'B') delete h.bskip; const p = rakam(src, h.id, q.m); S.isi = null;
+    undoable('Gambar dibuang ke tong sampah', async () => { await trash([p]); if (was) h.bskip = was; await put('houses', h); }); drawCam(); toast('Masuk ke ' + houseName(h)); await put('houses', h); await q.lepas?.();
+  });
+}
+const mulaIsi = (h, m, nama, lepas) => { S.isi = { hid: h.id, m, nama: esc(nama), lepas }; drawCam(); };
+
+/* ---------- masuk, tersekat dan bukti ---------- */
+async function pilihMasuk(b) {
+  const w = walkA(b), v = await sheet(`<h2>Awak masuk belakang dari mana?</h2><button class="btn wide pri" data-v="h">Rumah hujung (${esc(houseName(w.at(-1)))})</button><button class="btn wide" data-v="s">${esc(houseName(w[0]))}</button><button class="btn wide" data-v="x">Tak boleh masuk</button><button class="btn wide plain" data-v="">Batal</button>`);
+  if (!v) return false; Object.assign(b, { mula: true, dir: v === 's' ? 1 : -1, i: v === 's' ? 0 : w.length - 1, hb: null, tries: 0, bks: [] }); S.bukti = v === 'x' ? 'semua' : null; return true;
+}
+const blokSekat = () => { if (inLorong()) { S.bukti = 'sekat'; drawCam(); } };
+function buktiSnap() {
+  const b = inLorong(), mod = S.bukti; if (!b || !mod) return;
+  return ambil('bukti', async src => {
+    const pt = potret(b), w = walkA(b), p = rakam(src, (curA(b) || w.find(h => !diproses(h)) || w[0]).id, 'X'); b.bks = [...(b.bks || []), p.id]; S.bukti = null;
+    undoable('Gambar bukti dibuang', async () => { await trash([p]); await pulih(b, pt); }); drawCam(); await simpanP();
+    if (mod === 'sekat' && !b.tries) {
+      const j = b.dir < 0 ? w[0] : w.at(-1), v = await wajib(`<h2>Cuba masuk dari sebelah lagi?</h2><button class="btn wide pri" data-v="ya">Ya, dari ${esc(houseName(j))}</button><button class="btn wide" data-v="tak">Tak, habis di sini</button>`);
+      if (v === 'ya') { await buangSemasa(b); b.tries = 1; b.dir = -b.dir; b.i = w.indexOf(j); if (diproses(j)) b.i = -1; await simpanP(); drawCam(); return toast(`Mula dari ${houseName(j)}. Kiri dan kanan sudah ditukar.`); }
+      if (!v) return;
+    }
+    await buangSemasa(b); const hs = w.filter(h => !diproses(h)); hs.forEach(h => { h.bskip = 3; h.bukti = [...b.bks]; }); b.i = -1; b.gap = true; await simpanB(hs); drawCam();
+    if (b.solo) await soloStep(2); else await blokStep(2);
+  });
+}
+const buangSemasa = async b => { const h = house(b.hb); b.hb = null; if (h && !live(h)) { const ke = housesOf(h.lid).find(x => x !== h); if (ke) await buangKosong([h], ke); else await removeHouses([h.id]); } };
+
+/* ---------- semakan di hujung lorong ---------- */
+const perluB = h => !has(h, 'B') && h.bskip !== 2 && h.bskip !== 3;
+const tinggalB = b => [...walkA(b).filter(perluB), ...(b.b ? housesOf(b.b).filter(h => h.id !== b.hb && perluB(h)) : [])];
+const senarai = (xs, b) => xs.slice(0, 5).map((x, i) => `<button class="btn wide hotb" data-v="i${i}">Snap ${x.m === 'A' ? 'depan' : 'belakang'} ${esc(namaB(b, x.h))}${b.solo ? '' : ', ' + esc(laneName(lane(x.h.lid)))}</button>`).join('') + (xs.length > 5 ? `<p class="hint">Dan ${xs.length - 5} lagi.</p>` : '');
+// Pulangan true jika staff mahu keluar dari lorong belakang.
+async function belakangSiap(b, lagi) {
+  const xs = tinggalB(b).map(h => ({ h, m: 'B' })), kosong = b.b && !b.gap && !b.habisB && !housesOf(b.b).some(live); if (!xs.length && !kosong) return true;
+  const v = await sheet(`<h2>${xs.length ? xs.length + ' rumah belum ada gambar belakang' : 'Barisan 2 belum ada gambar belakang'}</h2>${senarai(xs, b)}${xs.length ? '<button class="btn wide" data-v="pad">Tertinggal di tempat lain? Bandingkan</button>' : ''}<button class="btn wide" data-v="ya">Keluar tanpa lengkap</button><button class="btn wide plain" data-v="">Sambung di belakang</button>`);
+  if (v === 'ya') { xs.forEach(x => tanda(x.h, 1)); await simpanB(xs.map(x => x.h)); return true; }
+  if (v === 'pad') await padan(b, b.a, lagi); else if (v) { const x = xs[+v.slice(1)]; mulaIsi(x.h, 'B', namaB(b, x.h), lagi); }
+  return false;
+}
+// Depan dan belakang sebelah-menyebelah. Tekan gambar di tempat yang sebenarnya tertinggal, dan kotak kosong terdekat dipindah ke situ.
+async function padan(b, lid, lagi) {
+  for (let y = 0; ;) {
+    const hs = housesOf(lid).filter(h => live(h) || h.bskip), sel = (h, m, i) => { const p = photosOf(h.id).find(p => sisi(p) === m); return `<button class="pc${p ? '' : ' nil'}" data-v="${m}${i}">${p ? gbr(p) : m === 'B' && h.bskip === 3 ? 'Tiada akses' : m === 'B' && h.bskip === 2 ? 'Tak dapat' : 'Kosong'}</button>`; };
+    const w = sheet(`<h2>${esc(laneName(lane(lid)))}</h2><p class="hint">Tekan gambar di tempat yang sebenarnya tertinggal. Yang lain bergerak sendiri. Tekan kotak kosong untuk snap.</p><div class="padan"><b></b><b>Depan</b><b>Belakang</b>${hs.map((h, i) => `<span>${esc(h.no || i + 1)}</span>${sel(h, 'A', i)}${sel(h, 'B', i)}`).join('')}</div><button class="btn wide pri" data-v="ok">Selesai</button>`);
+    dlg.scrollTop = y; const v = await w; y = dlg.scrollTop; if (!v || v === 'ok') return lagi?.();
+    const m = v[0], i = +v.slice(1), h = hs[i]; if (!has(h, m)) return mulaIsi(h, m, namaB(b, h), () => padan(b, lid, lagi));
+    const e = hs.map((x, j) => j).filter(j => !has(hs[j], m) && !(m === 'B' && hs[j].bskip > 1)).sort((p, q) => Math.abs(p - i) - Math.abs(q - i))[0];
+    if (e == null) { toast('Tiada kotak kosong di sebelah ini untuk dipindah'); continue; }
+    const g = Math.sign(i - e), ps = []; for (let j = e; j !== i; j += g) for (const p of S.photos.filter(p => !p.del && p.m !== 'X' && p.hid === hs[j + g].id && sisi(p) === m)) ps.push([p, hs[j].id]);
+    const was = ps.map(([p]) => [p, p.hid]), f = hs.map(x => [x, x.bskip]), pasang = async l => { l.forEach(([p, id]) => p.hid = id); await putPhotos(l.map(x => x[0])); await touch(lid); };
+    await pasang(ps); if (m === 'B') { hs.forEach(x => { if (x.bskip === 1) delete x.bskip; }); h.bskip = 1; await simpanB(hs); }
+    undoable('Padanan dikembalikan', async () => { f.forEach(([x, s]) => { if (s) x.bskip = s; else delete x.bskip; }); await pasang(was); await simpanB(hs); });
+  }
+}
+
+/* ---------- mod biasa ---------- */
+async function soloMula() {
+  const all = S.proj.bel ||= {}, b = all[S.lid] || { a: S.lid, solo: true, kiri: true, p: 1 }, w = walkA(b); if (!w.length) return toast('Snap depan dahulu, kemudian tekan Belakang');
+  S.free = false; langkahSifar();
+  if (!b.mula || b.siap) { if (w.every(h => !perluB(h)) && b.siap) { await padan(b, b.a); return drawCam(); } if (!await pilihMasuk(b)) return; b.siap = false; b.gap = false; if (S.bukti !== 'semua' && diproses(w[b.i])) { const n = b.dir < 0 ? w.findLastIndex(perluB) : w.findIndex(perluB); b.i = n; } }
+  await hujung(S.lid); undoStack = []; b.on = true; all[S.lid] = b; await simpanP(); drawCam();
+}
+async function soloStep(t) {
+  const b = inSolo(); if (!b || t === 1) return; S.isi = S.bukti = null;
+  if (t === 2) { if (!await belakangSiap(b, () => soloStep(2))) { if (!S.isi) drawCam(); return; } b.siap = true; const n = walkA(b), k = n.filter(h => h.bskip === 3 && !has(h, 'B')).length; toast(`Belakang siap, ${n.filter(h => has(h, 'B')).length} rumah ada gambar${k ? `, ${k} tiada akses` : ''}`); }
+  b.on = false; await simpanP(); S.hid = walkA(b).at(-1)?.id || S.hid; S.sel = null; drawCam();
+}
+
+/* ---------- depan Barisan 2 ---------- */
+// dF 1 mula dari Rumah 1, -1 dari hujung. gap: bahagian tengah tiada akses, jadi jumlah rumah hanya diketahui selepas depan siap.
+const urut = b => b.dF < 0 ? housesOf(b.b).reverse() : housesOf(b.b);
+const kedua = (b, h) => !!b.gap && !b.rapat && h.seg === (b.dF < 0 ? 's' : 'h') && !has(h, 'A');
+const berikutB = b => { const t = urut(b), n = t[t.findIndex(h => h.id === S.hid) + 1]; return n && !kedua(b, n) ? n : null; };
+function rumahDepan(b, ref, selepas) { const h = sisip(b.b, ref, selepas, 'm'); if (b.gap) { h.bskip = 3; h.bukti = [...(b.bks || [])]; put('houses', h).catch(fail); } S.hid = h.id; return h; }
+function majuDepan(b) { const n = berikutB(b); if (n) { S.hid = n.id; return null; } return rumahDepan(b, house(S.hid), !(b.dF < 0)); }
+async function kemasDepan(b) {
+  const t = urut(b).filter(h => !kedua(b, h)), k = []; while (t.length > 1 && t.at(-1).seg === 'm' && !live(t.at(-1))) k.push(t.pop()); await buangKosong(k, t.at(-1));
+  if (b.gap && !b.rapat) { // gambar depan terakhir ialah rumah yang belakangnya disnap dari sebelah lagi
+    const u = urut(b), q = u.filter(h => kedua(b, h)), m = u.filter(h => h.seg === 'm' && has(h, 'A'));
+    if (q.length && m.length >= q.length) { const g = m.slice(-q.length), ps = []; g.forEach((h, i) => S.photos.filter(p => p.hid === h.id).forEach(p => { p.hid = q[i].id; ps.push(p); })); await putPhotos(ps); await removeHouses(g.map(h => h.id)); b.rapat = true; }
+    else if (!q.length) b.rapat = true; await simpanP();
+  }
+  if (!house(S.hid)) S.hid = housesOf(b.b).at(-1)?.id;
 }
 
 /* ---------- langkah ---------- */
 async function blokStep(t) {
-  const b = blok(); if (!b) return; S.free = false; langkahSifar();
+  const b = blok(); if (!b) return; S.free = false; S.isi = S.bukti = null; langkahSifar();
   if (t === 3) return blokEnd();
   if (t > b.p + 1) return toast('Siapkan langkah sebelum ini dahulu');
-  if (t === 1 && b.p === 0) { if (!walkA(b).length) return toast('Barisan 1 belum ada gambar depan'); await hujung(b.a); undoStack = []; }
+  if (t === 1 && b.p === 0) { if (!walkA(b).length) return toast('Barisan 1 belum ada gambar depan'); if (!b.mula && !await pilihMasuk(b)) return; await hujung(b.a); undoStack = []; }
   if (t === 2 && b.p === 1) {
-    const c = curA(b), w = walkA(b), l = c ? w.length - b.j - (has(c, 'B') ? 1 : 0) : 0, n = housesOf(b.b).filter(live).length;
-    if ((l || !n) && !await ask('Keluar dari lorong belakang?', [l && `${l} rumah Barisan 1 belum ada gambar belakang.`, !n && 'Barisan 2 belum ada gambar belakang.', 'Boleh kembali ke langkah ini kemudian.'].filter(Boolean).join(' '), 'Keluar')) return;
-    await pangkal(b.b); b.hb = null; b.j = Math.max(b.j, housesOf(b.b).length); undoStack = [];
+    if (!await belakangSiap(b, () => blokStep(2))) return S.isi ? undefined : drawCam();
+    await buangSemasa(b); const g = segB(b), k = []; while (g.length && !live(b.dir < 0 ? g[0] : g.at(-1)) && (b.dir < 0 ? g[0] : g.at(-1)).bskip !== 2) k.push(b.dir < 0 ? g.shift() : g.pop());
+    const ke = housesOf(b.b).find(h => !k.includes(h)); if (ke) await buangKosong(k, ke); undoStack = [];
+    if (!b.dF) { b.dF = 1; if (b.dir > 0 || b.tries || b.gap) { const v = await wajib(`<h2>Depan ${esc(laneName(lane(b.b)))}, mula dari mana?</h2><button class="btn wide pri" data-v="s">Rumah 1</button><button class="btn wide" data-v="h">Rumah hujung</button><p class="hint">Rumah 1 ialah rumah di belakang ${esc(houseName(walkA(b)[0]))}, ${esc(laneName(lane(b.a)))}.</p>`); if (v === 'h') b.dF = -1; } }
   }
   b.p = t; await saveBlok(b);
-  if (t === 2) { S.lid = b.b; const hs = housesOf(b.b); S.hid = (hs.find(h => !has(h, 'A')) || hs.at(-1) || await newHouse(b.b)).id; }
+  if (t === 2) { S.lid = b.b; const u = urut(b).filter(h => !kedua(b, h)), h = u.find(h => !has(h, 'A')) || u.at(-1); if (h) S.hid = h.id; else rumahDepan(b, urut(b)[0], b.dF < 0); }
   else { S.lid = b.a; S.hid = (walkA(b).at(-1) || housesOf(b.a).at(-1) || await newHouse(b.a)).id; }
   S.sel = null; drawCam();
 }
 function blokCount(b) {
-  return [b.a, b.b].map(id => { const hs = housesOf(id).filter(h => live(h) || h.bskip); return { l: lane(id), n: hs.length, d: hs.filter(h => !has(h, 'A')).length, k: hs.filter(h => !has(h, 'B')).length }; });
+  return [b.a, b.b].map(id => { const hs = housesOf(id).filter(h => live(h) || h.bskip); return { l: lane(id), n: hs.length, d: hs.filter(h => !has(h, 'A')), k: hs.filter(perluB), x: hs.filter(h => h.bskip === 3 && !has(h, 'B')).length }; });
 }
 async function blokEnd() {
-  const b = blok(); if (b.p === 2) await hujung(b.b); if (!house(S.hid)) S.hid = housesOf(S.lid).at(-1)?.id; const c = blokCount(b), bad = c.some(x => x.d || x.k) || b.p < 2;
-  const v = await sheet(`<h2>${bad ? 'Blok belum lengkap' : 'Blok lengkap'}</h2>${blokMap()}${c.map((x, i) => `<p class="bsum"><b>Barisan ${i + 1}, ${esc(laneName(x.l))}</b><span>${n2(x.n, 'rumah')}${x.d ? `, ${x.d} tiada depan` : ''}${x.k ? `, ${x.k} tiada belakang` : ''}</span></p>`).join('')}
-  <button class="btn wide pri" data-v="next">Blok seterusnya</button><button class="btn wide" data-v="end">Tamat, kembali ke cara biasa</button><button class="btn wide plain" data-v="">Sambung blok ini</button>`);
+  const b = blok(); S.isi = null; if (b.p === 2) await kemasDepan(b); const c = blokCount(b), xs = c.flatMap(x => [...x.d.map(h => ({ h, m: 'A' })), ...x.k.map(h => ({ h, m: 'B' }))]), bad = xs.length || b.p < 2;
+  const v = await sheet(`<h2>${bad ? 'Blok belum lengkap' : 'Blok lengkap'}</h2>${blokMap()}${c.map((x, i) => `<p class="bsum"><b>Barisan ${i + 1}, ${esc(laneName(x.l))}</b><span>${n2(x.n, 'rumah')}${x.d.length ? `, ${x.d.length} tiada depan` : ''}${x.k.length ? `, ${x.k.length} tiada belakang` : ''}${x.x ? `, ${x.x} tiada akses` : ''}</span></p>`).join('')}
+  ${b.p === 2 ? senarai(xs, b) + (xs.length ? c.map((x, i) => x.d.length || x.k.length ? `<button class="btn wide" data-v="p${i}">Bandingkan Barisan ${i + 1}</button>` : '').join('') : '') : ''}
+  <button class="btn wide ${bad ? '' : 'pri'}" data-v="next">Blok seterusnya</button><button class="btn wide" data-v="end">Tamat, kembali ke cara biasa</button><button class="btn wide plain" data-v="">Sambung blok ini</button>`);
   if (v === 'next') return blokStart(!b.kiri);
-  if (v === 'end') { await saveBlok(null); if (screenName === 'cam') { S.free = false; drawCam(); } else draw(); toast('Pusing blok ditamatkan. Semua gambar kekal.'); }
+  if (v === 'end') { await saveBlok(null); if (screenName === 'cam') { S.free = false; drawCam(); } else draw(); return toast('Pusing blok ditamatkan. Semua gambar kekal.'); }
+  if (v?.[0] === 'i') { const x = xs[+v.slice(1)]; return mulaIsi(x.h, x.m, namaB(b, x.h), blokEnd); }
+  if (v?.[0] === 'p') return padan(b, v === 'p0' ? b.a : b.b, blokEnd);
+  if (screenName === 'cam') drawCam();
 }
 async function blokStart(kiri = true) {
   const old = blok(), busy = l => lanePhotos(l.id).length, free = S.lanes.filter(l => !busy(l) && l.name), cur = lane(S.lid);
@@ -109,16 +247,16 @@ async function blokStart(kiri = true) {
     if (err) { toast(err, true); continue; }
     const a = la || await newLane(v1), b = lb || await newLane(v2);
     if (lb) await removeHouses(housesOf(b.id).filter(h => !S.photos.some(p => p.hid === h.id)).map(h => h.id));
-    await saveBlok({ a: a.id, b: b.id, p: 0, kiri: side, j: 0, hb: null }); S.free = false; S.hid = null; S.lid = a.id; toast('Mula dari depan Barisan 1'); return shoot(a.id, null, screenName === 'cam' ? camFrom : 'proj');
+    await saveBlok({ a: a.id, b: b.id, p: 0, kiri: side, hb: null }); S.free = false; S.hid = null; S.lid = a.id; toast('Mula dari depan Barisan 1'); return shoot(a.id, null, screenName === 'cam' ? camFrom : 'proj');
   }
 }
 
 /* ---------- peta ---------- */
-function mapSVG({ na, nb, fa, ba, fb, bb, ta = [], tb = [], p, at, kiri, cls = '' }) {
+function mapSVG({ na, nb, fa, ba, fb, bb, ta = [], tb = [], p, at, kiri, rev, cls = '' }) {
   const N = Math.max(na, nb, 1), W = 250 / N, X = i => kiri ? 60 + W * i : 310 - W * (i + 1), Y = [222, 127, 33];
-  const cell = (i, y, s) => s ? `<path d="M${X(i)} ${y}h${W}v22.5h${-W}z" fill="${s === 1 ? '#8fd0a0' : '#f2b66d'}"/>` : '';
+  const cell = (i, y, s) => s ? `<path d="M${X(i)} ${y}h${W}v22.5h${-W}z" fill="${s === 1 ? '#8fd0a0' : s === 4 ? '#ee9a94' : '#f2b66d'}"/>` : '';
   const grid = (n, off, y) => Array.from({ length: n + 1 }, (_, i) => { const x = kiri ? 60 + W * (i + off) : 310 - W * (i + off); return `M${x} ${y}v45`; }).join('');
-  const off = N - nb, line = i => { const e = (i % 2 === 0) === kiri, a = e ? 36 : 334, z = e ? 334 : 36, g = e ? 1 : -1; return `${i ? `M${a} ${Y[i - 1]}V${Y[i]}` : ''}M${a} ${Y[i]}H${z}M${185 - 6 * g} ${Y[i] - 7}L${185 + 6 * g} ${Y[i]}L${185 - 6 * g} ${Y[i] + 7}`; };
+  const off = N - nb, line = i => { const e = (i % 2 === 0) === kiri, a = e ? 36 : 334, z = e ? 334 : 36, g = (e ? 1 : -1) * (rev && i === 1 ? -1 : 1); return `${i ? `M${a} ${Y[i - 1]}V${Y[i]}` : ''}M${a} ${Y[i]}H${z}M${185 - 6 * g} ${Y[i] - 7}L${185 + 6 * g} ${Y[i]}L${185 - 6 * g} ${Y[i] + 7}`; };
   const step = N > 9 ? Math.ceil(N / 8) : 1, txt = (t, o, y) => cls === 'mini' ? '' : t.map((x, i) => i % step ? '' : `<text x="${X(i + o) + W / 2}" y="${y}">${esc(x)}</text>`).join('');
   return `<svg class="bmap ${cls}" viewBox="15 12 340 230" role="img" aria-label="Peta blok"><path d="M60 60h250v45h-250zM60 150h250v45h-250z" fill="#f3ead9"/>${fa.map((s, i) => cell(i, 172.5, s)).join('')}${ba.map((s, i) => cell(i, 150, s)).join('')}${fb.map((s, i) => cell(i + off, 60, s)).join('')}${bb.map((s, i) => cell(i + off, 82.5, s)).join('')}
   <path d="M60 60h250v45h-250zM60 150h250v45h-250z${grid(na, 0, 150)}${grid(nb, off, 60)}" fill="none" stroke="#7b6a5c" stroke-width="1.3"/><path d="M60 60h250M60 195h250" stroke="#a9593f" stroke-width="7"/>${txt(ta, 0, 179)}${txt(tb, off, 89)}
@@ -128,33 +266,47 @@ const blokArt = kiri => mapSVG({ na: 5, nb: 5, fa: [], ba: [], fb: [], bb: [], t
 function blokMap(cls = '') {
   const b = blok(); if (!b) return ''; const luar = !idx; if (luar) idx = kiraRumah();
   try {
-    const A = b.p ? walkA(b) : housesOf(b.a), B = housesOf(b.b), st = (h, m, s) => has(h, m) ? 1 : h[s] ? 2 : 0, no = h => h.no || String(housesOf(h.lid).indexOf(h) + 1);
-    const c = curA(b), at = b.p === 0 ? A.findIndex(h => h.id === S.hid) : b.p === 1 ? (c ? A.indexOf(c) : 0) : B.findIndex(h => h.id === S.hid);
-    return mapSVG({ na: A.length, nb: B.length, fa: A.map(h => st(h, 'A')), ba: A.map(h => st(h, 'B', 'bskip')), fb: B.map(h => st(h, 'A')), bb: B.map(h => st(h, 'B', 'bskip')), ta: A.map(no), tb: b.p === 2 ? B.map(no) : B.map(() => ''), p: b.p, at: at < 0 ? null : at, kiri: b.kiri, cls });
+    const A = b.p ? walkA(b) : housesOf(b.a), B = housesOf(b.b), st = (h, m, s) => has(h, m) ? 1 : h[s] ? h[s] === 3 ? 4 : 2 : 0, no = h => h.no || String(housesOf(h.lid).indexOf(h) + 1);
+    const c = curA(b), at = b.p === 0 ? A.findIndex(h => h.id === S.hid) : b.p === 1 ? (c ? A.indexOf(c) : -1) : B.findIndex(h => h.id === S.hid);
+    return mapSVG({ na: A.length, nb: B.length, fa: A.map(h => st(h, 'A')), ba: A.map(h => st(h, 'B', 'bskip')), fb: B.map(h => st(h, 'A')), bb: B.map(h => st(h, 'B', 'bskip')), ta: A.map(no), tb: b.p === 2 ? B.map(no) : B.map(() => ''), rev: b.dir > 0, p: b.p, at: at < 0 ? null : at, kiri: b.kiri, cls });
   } finally { if (luar) idx = null; }
 }
 async function blokBig() {
-  const b = blok(), v = await sheet(`<h2>Peta blok</h2>${blokMap()}<p class="hint">Atas: ${esc(laneName(lane(b.b)))}. Bawah: ${esc(laneName(lane(b.a)))}. Garis merah ialah muka depan. Hijau sudah ada gambar, oren dilangkau.</p>
+  const b = blok(), v = await sheet(`<h2>Peta blok</h2>${blokMap()}<p class="hint">Atas: ${esc(laneName(lane(b.b)))}. Bawah: ${esc(laneName(lane(b.a)))}. Garis merah ialah muka depan. Hijau sudah ada gambar, oren tertinggal, merah tiada akses.</p>
   <button class="btn wide" data-v="mini">${P.peta === false ? 'Tunjuk' : 'Sembunyikan'} peta kecil pada kamera</button><button class="btn wide" data-v="flip">Tukar kiri dan kanan</button><button class="btn wide plain redt" data-v="end">Tamatkan pusing blok</button><button class="btn wide pri" data-v="">Tutup</button>`);
   if (v === 'mini') saveP({ peta: P.peta === false }); if (v === 'flip') { b.kiri = !b.kiri; await saveBlok(b); } if (v === 'end') return blokEnd(); if (screenName === 'cam') drawCam();
 }
 
 /* ---------- skrin kamera ---------- */
-function drawBlok() { const b0 = blok(); if (b0 && b0.j == null) b0.j = b0.p ? housesOf(b0.b).length : 0; idx = kiraRumah(); try { drawBlok2(); } finally { idx = null; } }
 const setHTML = (e, h) => { if (e.src0 !== h) { e.src0 = h; e.innerHTML = h; } }; // tidak menyentuh skrin jika tiada perubahan
+function drawBlok() {
+  const b0 = blok(); // blok yang dimulakan dalam versi terdahulu
+  if (b0 && b0.p > 0 && b0.dir == null) { b0.dir = -1; b0.mula = true; b0.i = b0.p === 1 ? walkA(b0).length - 1 - (b0.j || 0) : -1; b0.dF = b0.p === 2 ? 1 : 0; }
+  if (S.isi && !house(S.isi.hid)) S.isi = null;
+  idx = kiraRumah(); try { drawBlok2(); } finally { idx = null; }
+}
 function drawBlok2() {
-  const b = inBlok(), bar = $('#steps'), m = $('#bmini'), lor = inLorong(); bar.hidden = m.hidden = !b; cam.classList.toggle('lorong', !!lor); cam.classList.toggle('blk', !!b); if (!b) return;
-  setHTML(bar, ['Depan B1', 'Belakang', 'Depan B2', 'Siap'].map((t, i) => `<button data-a="blokStep" data-i="${i}" class="${i === b.p ? 'on' : i < b.p ? 'ok' : i === b.p + 1 ? 'nx' : ''}">${t}</button>`).join(''));
-  setHTML(m, P.peta === false ? 'Peta' : blokMap('mini')); m.classList.toggle('chip', P.peta === false);
+  const b = inBlok(), solo = inSolo(), lor = inLorong(), bar = $('#steps'), m = $('#bmini'), satu = S.isi || (lor && S.bukti), ada = !!(b || solo);
+  bar.hidden = !ada; m.hidden = !b; cam.classList.toggle('lorong', !!(lor || S.isi)); cam.classList.toggle('blk', ada); $('#bBel').hidden = ada || S.free || !housesOf(S.lid).some(live); $('#bSekat').hidden = !lor || !!satu;
+  if (ada) setHTML(bar, (solo ? ['Depan', 'Belakang', 'Siap'] : ['Depan B1', 'Belakang', 'Depan B2', 'Siap']).map((t, i) => { const p = solo ? 1 : b.p; return `<button data-a="${solo ? 'soloStep' : 'blokStep'}" data-i="${i}" class="${i === p ? 'on' : i < p ? 'ok' : i === p + 1 ? 'nx' : ''}">${t}</button>`; }).join(''));
+  if (b) { setHTML(m, P.peta === false ? 'Peta' : blokMap('mini')); m.classList.toggle('chip', P.peta === false); }
+  const undo = `<button class="side" data-a="undo" ${undoStack.length ? '' : 'disabled'}><span class="pu">${ic('undo')}Undo</span></button>`;
+  if (satu) {
+    const q = S.isi, h = q && house(q.hid), pandu = h && photosOf(h.id)[0];
+    $('#bctl').innerHTML = `<div class="besar"><div class="pandu">${pandu ? gbr(pandu) + '<small>Rumah ini</small>' : ''}</div><button class="shutter ${q ? 'isi' : 'bukti'}" data-a="${q ? 'isiSnap' : 'buktiSnap'}"><i><span class="pu">Snap<br>${q ? q.nama : 'bukti'}</span></i></button><button class="side" data-a="isiBatal"><span class="pu">Batal</span></button></div>`; return;
+  }
   if (!lor) return;
-  const c = curA(b), hb = house(b.hb), side = k => {
-    const kiri = (k === 'a') === b.kiri, h = k === 'a' ? c : hb, ps = h ? photosOf(h.id).filter(p => p.m === 'B' || p.label === 'Belakang') : [], f = k === 'a' && c && photosOf(c.id).find(p => sisi(p) === 'A'), nm = kiri ? 'kiri' : 'kanan';
-    return { n: ps.length, html: `<div class="bs ${nm}${kiri ? '' : ' r'}">${f ? `<button class="th" data-a="thumbBig" data-id="${f.id}" aria-label="Gambar depan rumah ini"><img data-p="${f.id}" src="${thumbURL(f) || KOSONG}" alt=""><i>Depan</i></button>` : ''}<div class="pu"><b>${esc(k === 'a' ? c ? houseName(c) : 'Habis' : 'Ke-' + (b.j + 1))}</b><span>${ps.length ? n2(ps.length, 'gambar') : 'belum snap'}</span></div></div>`,
-      btn: `<button class="shutter ${nm}" data-a="blokSnap" data-k="${k}" ${k === 'a' && !c ? 'disabled' : ''} aria-label="Snap ${nm}"><i><span class="pu">Snap<br>${nm}</span></i></button>` }; };
-  const [L, R] = b.kiri ? [side('a'), side('b')] : [side('b'), side('a')];
-  $('#bctl').innerHTML = `<div class="b1">${L.html}<button class="side" data-a="undo" ${undoStack.length ? '' : 'disabled'}><span class="pu">${ic('undo')}Undo</span></button>${R.html}</div><div class="b2">${L.btn}<button class="side next${L.n || R.n ? ' hot' : ''}" data-a="blokNext"><span class="pu"><b>Next</b>dua-dua sisi</span></button>${R.btn}</div>`;
+  const A = curA(lor), B = house(lor.hb), side = k => {
+    const nm = lor.solo ? 'kiri' : pihak(lor, k), kiri = nm === 'kiri', h = k === 'a' ? A : B, f = k === 'a' && A && photosOf(A.id).find(p => sisi(p) === 'A'), ok = h && has(h, 'B'), habis = k === 'a' ? !A : lor.habisB;
+    const t = habis ? 'Habis' : k === 'a' ? houseName(A) : (lor.dir < 0 ? 'Ke-' : 'Rumah ') + keB(lor);
+    return { html: `<div class="bs ${nm}${kiri ? '' : ' r'}">${f ? `<button class="th" data-a="thumbBig" data-id="${f.id}" aria-label="Gambar depan rumah ini"><img data-p="${f.id}" src="${thumbURL(f) || KOSONG}" alt=""><i>Depan</i></button>` : ''}<div class="pu"><b>${esc(t)}</b><span>${habis ? '' : ok ? 'sudah snap' : 'belum snap'}</span></div></div>`,
+      btn: `<button class="shutter ${nm}${ok ? ' dah' : ''}" data-a="blokSnap" data-k="${k}" ${k === 'a' && !A ? 'disabled' : ''} aria-label="Snap ${lor.solo ? 'belakang' : nm}"><i><span class="pu">${ok ? ic('ok') : 'Snap'}${lor.solo ? '' : '<br>' + nm}</span></i></button>` }; };
+  const next = `<button class="side next" data-a="blokNext"><span class="pu"><b>Next</b>tak dapat<br>snap</span></button>`;
+  if (lor.solo) { const a = side('a'); $('#bctl').innerHTML = `<div class="b1 s1">${a.html}</div><div class="b2 s2">${undo}${a.btn}${next}</div>`; return; }
+  const [L, R] = pihak(lor, 'a') === 'kiri' ? [side('a'), side('b')] : [side('b'), side('a')];
+  $('#bctl').innerHTML = `<div class="b1">${L.html}${undo}${R.html}</div><div class="b2">${L.btn}${next}${R.btn}</div>`;
 }
 const BLOK_A = {
-  blokStart: () => blokStart(), blokStep: d => blokStep(+d.i), blokBig, blokSnap: d => blokSnap(d.k), blokNext, thumbBig: d => openView(d.id),
+  blokStart: () => blokStart(), blokStep: d => blokStep(+d.i), blokBig, blokSnap: d => blokSnap(d.k), blokNext, blokSekat, soloMula, soloStep: d => soloStep(+d.i), isiSnap, buktiSnap, isiBatal: async () => { const l = S.isi?.lepas; S.isi = S.bukti = null; drawCam(); await l?.(); }, thumbBig: d => openView(d.id),
   blokGo: () => { const b = blok(); S.free = false; return b.p === 2 ? shoot(b.b, null, 'proj') : shoot(b.a, null, 'proj'); }
 };
