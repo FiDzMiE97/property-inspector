@@ -1,7 +1,7 @@
 // App dibuka daripada salinan dalam telefon, jadi laju dan boleh guna tanpa internet.
 // Versi baru dikesan dengan membanding kandungan fail di internet, jadi TIADA nombor versi untuk dinaikkan.
 // Ia dipasang bila pengguna tekan Kemas kini, atau sendiri bila app dibuka semula. Fail baru app: tambah dalam F.
-const P='pinspect-',C=P+'guna',N=P+'baru',F=['./','style.css','data.js','kamera.js','eksport.js','app.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-mask.png','fira-Medium.woff','fira-Bold.woff'],S=new URL('./',location.href).pathname;
+const P=location.pathname.includes('/uji/')?'pinsuji-':'pinspect-',C=P+'guna',N=P+'baru',F=['./','style.css','data.js','kamera.js','eksport.js','blok.js','app.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-mask.png','fira-Medium.woff','fira-Bold.woff'],S=new URL('./',location.href).pathname;
 const tarikh=r=>Date.parse(r?.headers.get('last-modified')||'')||0,versi=async()=>tarikh(await(await caches.open(C)).match('./'));
 const ambil=async()=>{const r=await Promise.all(F.map(f=>fetch(new Request(f,{cache:'no-cache'}))));if(r.some(x=>!x.ok||x.redirected))throw Error('fail tidak lengkap');return r};
 const isi=async(k,r)=>{const c=await caches.open(k);for(let i=F.length-1;i>=0;i--)await c.put(F[i],r[i])}; // './' ditulis akhir sekali sebagai tanda lengkap

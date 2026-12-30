@@ -25,15 +25,18 @@
     <button class="lane" data-a="lanePick" id="laneBtn"></button>
     <button class="btn small" data-a="semakCam">Semak</button>
   </header>
+  <nav id="steps" aria-label="Langkah pusing blok" hidden></nav>
   <div class="vf" id="vf">
     <video id="vid" playsinline muted autoplay></video>
     <div id="flash"></div>
     <div class="vtop">
       <button class="chip" data-a="gallery" id="bGal"></button>
       <button class="chip" data-a="native" id="bNat"></button>
+      <button class="chip blane" data-a="lanePick" id="laneChip"></button>
       <button class="chip bsem" data-a="semakCam">Semak</button>
       <button class="chip" data-a="torch" id="bTorch" aria-label="Lampu" hidden></button>
     </div>
+    <button id="bmini" data-a="blokBig" aria-label="Peta blok" hidden></button>
     <div class="vmid"><span id="tilt" hidden>Gambar melintang</span><span id="saving" hidden></span></div>
     <div class="zoom" id="zoom"></div>
     <label id="zs"><output id="zsv"></output><input type="range" id="zsr" min="0" max="1000" step="1" aria-label="Zum kamera"></label>
@@ -42,12 +45,11 @@
   </div>
   <div class="ctl">
     <div class="hrow">
-      <button class="ib" data-a="prevH" id="bPrev" aria-label="Rumah sebelum"></button>
       <button class="plate" data-a="numSheet" id="plate" aria-label="Tukar nombor rumah"></button>
-      <button class="hcount" data-a="housePick" id="hcount"></button>
-      <button class="ib" data-a="fwdH" id="bFwd" aria-label="Rumah selepas"></button>
+      <div class="strip" id="strip"></div>
+      <button class="skipb" data-a="skipH" id="bSkip">Langkau</button>
     </div>
-    <div class="strip" id="strip"></div>
+    <div class="hbar" id="hbar" aria-label="Rumah dalam lorong ini"></div>
     <div class="lab"><p id="labCap"></p><div class="labels" id="labels"></div></div>
     <div class="shoot">
       <button class="side" data-a="undo" id="bUndo"></button>
@@ -55,6 +57,7 @@
       <button class="side next" data-a="nextH" id="bNext"></button>
     </div>
   </div>
+  <div id="bctl"></div>
 </section>
 
 <dialog id="view" aria-label="Lihat gambar"></dialog>
@@ -66,6 +69,7 @@
 <script src="data.js"></script>
 <script src="kamera.js"></script>
 <script src="eksport.js"></script>
+<script src="blok.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

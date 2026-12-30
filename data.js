@@ -1,5 +1,6 @@
 // Storan luar talian. Nama DB mesti unik: semua app di github.io yang sama berkongsi storan.
-const DB_NAME = 'property-inspector-v1';
+// Dalam folder /uji/ app ialah versi ujian: storan, tetapan dan cache berasingan daripada versi biasa.
+const UJI = location.pathname.includes('/uji/') ? '-uji' : '', DB_NAME = 'property-inspector-v1' + UJI;
 const LABELS = ['Depan', 'Sisi', 'Belakang', 'Plat'];
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 const S = { proj: null, lanes: [], houses: [], photos: [], lid: null, hid: null, sel: null };
