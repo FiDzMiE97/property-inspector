@@ -8,6 +8,9 @@ Buka alamat app dalam Chrome dan tekan **Pasang**. Selepas itu app boleh dibuka 
 ## Pusing blok
 Pilihan untuk taman besar: depan Barisan 1, lorong belakang sekali jalan, kemudian depan Barisan 2. Kodnya dalam `blok.js`. Cara biasa kekal sebagai asal.
 
+## Snap dan Next
+Snap mengambil gambar rumah semasa, Next pindah ke rumah sebelah. Jika staff berjalan dan snap tanpa menekan Next, app bertanya sama ada gambar itu rumah baru. Had soalan itu ada dalam fungsi `curiga` di `app.js`.
+
 ## Data
 Gambar disimpan dalam telefon sahaja. Eksport ZIP, PDF atau sandaran sebelum membuang app atau memadam data Chrome. Jangan muat naik gambar tapak ke repository ini.
 
@@ -15,6 +18,6 @@ Gambar disimpan dalam telefon sahaja. Eksport ZIP, PDF atau sandaran sebelum mem
 Push sahaja, tiada nombor versi untuk dinaikkan. App membanding failnya dengan yang di internet dan menunjukkan **Versi baru sudah sedia** di senarai projek. Kalau butang tak ditekan, versi baru masuk sendiri bila app dibuka semula. Fail baru yang app perlukan mesti ditambah dalam `F` di `sw.js`.
 
 ## Kembali ke versi lama
-Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
+Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`, dan versi sebelum Snap dan Next disimpan dalam `versi-sebelum-snap-next`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
 
 Fon: Fira Sans, lesen SIL Open Font License 1.1.

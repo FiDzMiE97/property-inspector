@@ -57,7 +57,7 @@ async function salvage(file) {
   return out;
 }
 
-/* ---------- ZIP ikut lorong ---------- */
+/* ---------- ZIP satu taman ---------- */
 const csv = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
 // Sesetengah app fail di telefon RAM kecil tumbang bila membuka ZIP besar, jadi ZIP dipecahkan antara rumah.
 // Setiap bahagian ialah ZIP lengkap yang boleh dibuka sendiri. Pulangan: senarai ZIP, atau null jika dibatalkan.
@@ -66,38 +66,41 @@ async function lightJpeg(b) {
   const bm = await createImageBitmap(b), c = drawTo(bm, bm.width, bm.height, 1, 0, 1600); bm.close();
   const out = await toBlob(c, .75); c.width = 0; return out;
 }
-async function makeZip(l, tick, stop, light) {
-  const root = clean(S.proj.name), dir = clean(laneName(l)), used = new Set(), out = []; let z, rows;
-  const open = async () => { z = new Zip(); rows = [['Lorong', 'Rumah', 'Nombor cadangan', ...LABELS, 'Belum label', 'Catatan'].map(csv).join(',')]; await z.dir(`${root}/`); await z.dir(`${root}/${dir}/`); };
-  const shut = async () => { await z.add(`${root}/senarai rumah ${dir}${out.length ? ' ' + (out.length + 1) : ''}.csv`, '\ufeff' + rows.join('\r\n')); out.push(z.done()); };
-  await open(); let has = false;
-  for (const h of filled(l.id)) {
-    const ps = photosOf(h.id), nm = clean(houseName(h)).replace(/ /g, '-'), cnt = {}, files = [];
-    // Setiap rumah satu folder. Nombor yang berulang dapat folder berasingan supaya gambar tidak bercampur.
-    const base = /^\d/.test(houseName(h)) ? 'No ' + clean(houseName(h)) : clean(houseName(h)); let sub = base; for (let i = 2; used.has(sub.toLowerCase()); i++) sub = `${base} - ${i}`; used.add(sub.toLowerCase());
-    for (const p of ps) {
-      if (stop()) return null;
-      await p.saving; let b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
-      if (light) b = await lightJpeg(b);
-      const k = `${nm}_${p.label || 'BelumLabel'}`, kk = k.toLowerCase(); cnt[kk] = (cnt[kk] || 0) + 1; files.push([`${k}_${cnt[kk]}.jpg`, b, p.t]);
+const namaFail = (h, p, cnt) => { const k = clean(houseName(h)).replace(/ /g, '-') + (p.label ? '_' + p.label : ''), c = k.toLowerCase(); cnt[c] = (cnt[c] || 0) + 1; return `${k}_${cnt[c]}.jpg`; };
+const folderRumah = h => (/^\d/.test(houseName(h)) ? 'No ' : '') + clean(houseName(h));
+const unik = (set, n) => { let x = n; for (let i = 2; set.has(x.toLowerCase()); i++) x = `${n} - ${i}`; set.add(x.toLowerCase()); return x; };
+// Satu taman sekali gus: Taman / Lorong / Rumah.
+async function makeZip(lanes, tick, stop, light) {
+  const root = clean(S.proj.name), out = [], dirs = new Set(); let z, rows, has = false, dalam;
+  const open = async () => { z = new Zip(); dalam = new Set(); rows = [['Lorong', 'Rumah', 'Jumlah gambar', ...LABELS, 'Catatan'].map(csv).join(',')]; await z.dir(`${root}/`); };
+  const shut = async () => { await z.add(`${root}/senarai rumah${out.length ? ' ' + (out.length + 1) : ''}.csv`, '\ufeff' + rows.join('\r\n')); out.push(z.done()); };
+  await open();
+  for (const l of [lanes].flat()) {
+    const dir = unik(dirs, clean(laneName(l))), used = new Set();
+    for (const h of filled(l.id)) {
+      const ps = ikutSisi(photosOf(h.id)), cnt = {}, files = [], sub = unik(used, folderRumah(h)); // nombor yang berulang dapat folder berasingan
+      for (const p of ps) {
+        if (stop()) return null;
+        await p.saving; let b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
+        if (light) b = await lightJpeg(b); files.push([namaFail(h, p, cnt), b, p.t]);
+      }
+      if (has && z.off + files.reduce((a, f) => a + f[1].size, 0) > PARTMAX) { await shut(); await open(); }
+      if (!dalam.has(dir)) { dalam.add(dir); await z.dir(`${root}/${dir}/`); }
+      const at = `${root}/${dir}/${sub}/`; await z.dir(at); has = true;
+      for (const [n, b, t] of files) { if (stop()) return null; await z.add(at + n, b, t); tick(); }
+      rows.push([laneName(l), houseName(h), ps.length, ...LABELS.map(x => ps.filter(p => p.label === x).length), h.note].map(csv).join(','));
     }
-    if (has && z.off + files.reduce((a, f) => a + f[1].size, 0) > PARTMAX) { await shut(); await open(); }
-    const at = `${root}/${dir}/${sub}/`; await z.dir(at); has = true;
-    for (const [n, b, t] of files) { if (stop()) return null; await z.add(at + n, b, t); tick(); }
-    rows.push([laneName(l), houseName(h), h.auto ? 'Ya' : '', ...LABELS.map(x => ps.filter(p => p.label === x).length), ps.filter(p => !p.label).length, h.note].map(csv).join(','));
   }
   await shut(); return out;
 }
 
 // Gambar terus tanpa ZIP, untuk telefon yang app failnya tidak dapat membuka ZIP.
 async function directFiles(lanes, tick, stop) {
-  const out = [], used = new Set(), dirs = new Set();
-  const uniq = (set, n) => { let x = n; for (let i = 2; set.has(x.toLowerCase()); i++) x = `${n} - ${i}`; set.add(x.toLowerCase()); return x; };
-  for (const l of lanes) { const dir = uniq(dirs, clean(laneName(l))), subs = new Set(); for (const h of filled(l.id)) { const sub = uniq(subs, (/^\d/.test(houseName(h)) ? 'No ' : '') + clean(houseName(h))), cnt = {}; for (const p of photosOf(h.id)) {
+  const out = [], dirs = new Set();
+  for (const l of lanes) { const dir = unik(dirs, clean(laneName(l))), subs = new Set(); for (const h of filled(l.id)) { const sub = unik(subs, folderRumah(h)), cnt = {}; for (const p of ikutSisi(photosOf(h.id))) {
     if (stop()) return null;
     await p.saving; const b = await get('full', p.id); if (!b) throw new Error('Ada gambar yang tidak dapat dibaca di ' + houseName(h));
-    const base = `${clean(laneName(l))}_${clean(houseName(h))}_${p.label || 'BelumLabel'}`; let n = 1; while (used.has(`${base}_${n}`.toLowerCase())) n++; used.add(`${base}_${n}`.toLowerCase());
-    out.push({ f: new File([b], `${base}_${n}.jpg`, { type: 'image/jpeg', lastModified: p.t }), h: `${laneName(l)}, ${houseName(h)}`, dir, sub, name: `${clean(houseName(h)).replace(/ /g, '-')}_${p.label || 'BelumLabel'}_${cnt[p.label] = (cnt[p.label] || 0) + 1}.jpg` }); tick();
+    const name = namaFail(h, p, cnt); out.push({ f: new File([b], `${dir}_${sub === folderRumah(h) ? '' : sub + '_'}${name}`, { type: 'image/jpeg', lastModified: p.t }), h: `${laneName(l)}, ${houseName(h)}`, dir, sub, name }); tick();
   } } }
   return out;
 }
@@ -135,7 +138,7 @@ async function makePdf(lanes, staff, tick, stop) {
   page(); T(M, y - 16, S.proj.name.slice(0, 50), 18, 1); y -= 32;
   T(M, y, [S.proj.loc, staff && 'Staff: ' + staff, 'Tarikh: ' + new Date().toLocaleDateString('ms-MY')].filter(Boolean).join('    ').slice(0, 110), 10); y -= 22;
   for (const l of lanes) for (const h of filled(l.id)) {
-    const ps = photosOf(h.id).sort((a, b) => (LABELS.indexOf(a.label) + 1 || 9) - (LABELS.indexOf(b.label) + 1 || 9) || a.t - b.t);
+    const ps = photosOf(h.id).sort((a, b) => (LABELS.indexOf(a.label) + 1 || 9) - (LABELS.indexOf(b.label) + 1 || 9) || (sisi(a) > sisi(b)) - (sisi(a) < sisi(b)) || a.t - b.t);
     const head = (h.note ? 40 : 28);
     for (let i = 0; i < ps.length; i += 2) {
       const need = RH + (i ? 0 : head); if (y - need < 34) { page(); if (i) { T(M, y - 12, `${laneName(l)}, ${houseName(h)} (sambungan)`.slice(0, 80), 10, 1); y -= 24; } }
@@ -146,7 +149,7 @@ async function makePdf(lanes, staff, tick, stop) {
         const jb = await toBlob(c, .75), n = id++, k = Math.min(CW / c.width, IH / c.height), w = c.width * k, hh = c.height * k, x = M + j * (CW + G);
         off[n] = pos; push(`${n} 0 obj\n<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jb.size}>>\nstream\n`); push(jb); push('\nendstream\nendobj\n');
         pg.x += `/I${n} ${n} 0 R `; pg.s += `0.94 0.95 0.97 rg ${x} ${(y - IH).toFixed(1)} ${CW} ${IH.toFixed(1)} re f\nq ${w.toFixed(1)} 0 0 ${hh.toFixed(1)} ${(x + (CW - w) / 2).toFixed(1)} ${(y - IH + (IH - hh) / 2).toFixed(1)} cm /I${n} Do Q\n`;
-        T(x, y - IH - 11, p.label || 'Belum label', 9, 1); T(x + 70, y - IH - 11, new Date(p.t).toLocaleString('ms-MY', { dateStyle: 'short', timeStyle: 'short' }).replace(/[\u202f\u00a0]/g, ' '), 8, 0, '.4 .45 .5'); tick();
+        T(x, y - IH - 11, p.label || `Gambar ${i + j + 1}`, 9, 1); T(x + 70, y - IH - 11, new Date(p.t).toLocaleString('ms-MY', { dateStyle: 'short', timeStyle: 'short' }).replace(/[\u202f\u00a0]/g, ' '), 8, 0, '.4 .45 .5'); tick();
       }
       y -= RH;
     }

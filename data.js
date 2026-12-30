@@ -34,7 +34,7 @@ const all = async store => req((await openDB()).transaction(store).objectStore(s
 const byPid = async (store, pid) => req((await openDB()).transaction(store).objectStore(store).index('pid').getAll(pid));
 
 /* ---------- gambar ---------- */
-const bare = p => ({ id: p.id, pid: p.pid, hid: p.hid, label: p.label, t: p.t, w: p.w, h: p.h, del: p.del || 0, thumb: p.thumb });
+const bare = p => ({ id: p.id, pid: p.pid, hid: p.hid, label: p.label, m: p.m || '', t: p.t, w: p.w, h: p.h, del: p.del || 0, thumb: p.thumb });
 function addPhoto(p, blob) {
   return tx(['photos', 'full'], t => { t.objectStore('full').put(blob, p.id); t.objectStore('photos').put(bare(p)); });
 }
@@ -60,8 +60,11 @@ const house = id => S.houses.find(h => h.id === id);
 const laneName = l => l?.name || 'Tanpa nama lorong';
 const housesOf = lid => S.houses.filter(h => h.lid === lid).sort((a, b) => a.order - b.order);
 const photosOf = hid => S.photos.filter(p => p.hid === hid && !p.del).sort((a, b) => a.t - b.t);
-// Label yang ada bagi setiap rumah, dikira sekali untuk semua rumah.
-const labelsByHouse = () => { const m = new Map(); for (const p of S.photos) if (!p.del) { let s = m.get(p.hid); if (!s) m.set(p.hid, s = new Set()); s.add(p.label); } return m; };
+// p.m ialah sisi semasa Pusing blok: A dari depan, B dari lorong belakang. Ia bukan label dan tidak ditunjuk pada gambar.
+const sisi = p => p.m || (p.label === 'Belakang' ? 'B' : 'A');
+// Bilangan gambar setiap rumah mengikut sisi, dikira sekali untuk semua rumah.
+const kiraRumah = () => { const m = new Map(); for (const p of S.photos) if (!p.del) { let s = m.get(p.hid); if (!s) m.set(p.hid, s = { n: 0, A: 0, B: 0 }); s.n++; s[sisi(p)]++; } return m; };
+const ikutSisi = ps => [...ps].sort((a, b) => (sisi(a) > sisi(b)) - (sisi(a) < sisi(b)) || a.t - b.t); // depan dahulu, kemudian ikut masa
 const filled = lid => housesOf(lid).filter(h => photosOf(h.id).length);
 const lanePhotos = lid => { const s = new Set(housesOf(lid).map(h => h.id)); return S.photos.filter(p => !p.del && s.has(p.hid)); };
 const houseName = h => h.no || 'Rumah ' + (housesOf(h.lid).indexOf(h) + 1);
@@ -75,21 +78,7 @@ async function newLane(name = '') {
 async function newHouse(lid, after) {
   const hs = housesOf(lid), i = after ? hs.indexOf(after) : hs.length - 1, a = hs[i], b = hs[i + 1];
   const h = { id: uid(), pid: S.proj.id, lid, no: '', auto: false, note: '', order: !a ? 1 : b ? (a.order + b.order) / 2 : a.order + 1 };
-  if (a) suggest(a, h);
   S.houses.push(h); await put('houses', h); return h;
-}
-// 3A biasanya menggantikan 4, 13A menggantikan 14: selepas 3A dengan corak +1 ialah 5.
-function nextNumber(no, step) {
-  const m = /^(\D*)(\d+)(.*)$/.exec(no || '');
-  if (!m || !step) return '';
-  let n = +m[2]; if (/^\s*A$/i.test(m[3]) && n % 10 === 3) n++;
-  n += step; return n > 0 ? m[1] + n : '';
-}
-function suggest(prev, h) { const no = nextNumber(prev.no, lane(prev.lid)?.step); h.no = no; h.auto = !!no; }
-async function renumberAfter(h) {
-  const hs = housesOf(h.lid), out = []; let prev = h;
-  for (const x of hs.slice(hs.indexOf(h) + 1)) { if (x.no && !x.auto) break; suggest(prev, x); out.push(x); prev = x; }
-  if (out.length) await tx(['houses'], t => out.forEach(x => t.objectStore('houses').put(x)));
 }
 async function removeHouses(ids) {
   S.houses = S.houses.filter(h => !ids.includes(h.id));

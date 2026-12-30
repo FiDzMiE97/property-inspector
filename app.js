@@ -67,7 +67,7 @@ async function drawHome() {
   ${bip ? `<div class="note"><span>Pasang di skrin utama supaya boleh dibuka tanpa internet.</span><button class="btn small" data-a="install">Pasang</button></div>` : ''}
   ${sp && sp.free < 4e8 ? `<div class="note warn"><span>Ruang hampir penuh. Tinggal lebih kurang ${sp.shots} gambar.</span></div>` : ''}
   ${rows.length ? `<ul class="list">${rows.map(({ p, n, l, un }) => `<li><button class="item" data-a="openProj" data-id="${p.id}"><b>${esc(p.name)}</b><span>${esc([p.loc, n2(l, 'lorong'), n2(n, 'gambar')].filter(Boolean).join(', '))}</span>${n && un ? `<em>${un} lorong belum dieksport</em>` : ''}</button></li>`).join('')}</ul>`
-    : `<div class="empty"><img class="logo" src="icon-192.png" alt=""><h2>Snap bebas, susun kemudian</h2><p>Cipta projek, ambil gambar rumah, dan tekan Rumah seterusnya bila siap. Gambar disimpan dalam telefon ini.</p></div>`}
+    : `<div class="empty"><img class="logo" src="icon-192.png" alt=""><h2>Snap bebas, susun kemudian</h2><p>Cipta projek, ambil gambar rumah, dan tekan Next bila siap. Gambar disimpan dalam telefon ini.</p></div>`}
   ${'serviceWorker' in navigator ? `<button class="btn wide plain ver" data-a="semakVersi"><span>Semak versi baru${verTxt ? `<small>Versi ${esc(verTxt)}</small>` : ''}</span></button>` : ''}
   <div class="foot"><button class="btn" data-a="restore">Pulihkan sandaran</button><button class="btn yel" data-a="newProj">${ic('plus')}Projek baru</button></div>`;
 }
@@ -77,12 +77,12 @@ function drawProj() {
   const p = S.proj, n = S.photos.filter(x => !x.del).length, bin = S.photos.filter(x => x.del).length;
   page.innerHTML = `<header class="top"><button class="ib" data-a="up" aria-label="Kembali">${ic('back')}</button><h1>${esc(p.name)}${p.loc ? `<small>${esc(p.loc)}</small>` : ''}</h1><button class="ib" data-a="projMenu" aria-label="Menu projek">${ic('more')}</button></header>
   ${blok() ? `<div class="note"><span>Pusing blok, langkah ${blok().p + 1} dari 3<br>${esc(laneName(lane(blok().a)))} dan ${esc(laneName(lane(blok().b)))}</span><button class="btn small pri" data-a="blokGo">Sambung</button></div>` : ''}
-  ${S.lanes.length ? `<ul class="list">${S.lanes.map(l => { const ps = lanePhotos(l.id), b = ps.filter(x => !x.label).length; return `<li class="lrow"><button class="item" data-a="shootLane" data-id="${l.id}"><b>${esc(laneName(l))}</b><span>${n2(filled(l.id).length, 'rumah')}, ${n2(ps.length, 'gambar')}${b ? `, ${b} belum label` : ''}</span>${unsaved(l) ? '<em>Belum dieksport</em>' : ps.length ? '<em class="ok">Sudah dieksport</em>' : ''}</button><button class="ib cam" data-a="shootLane" data-id="${l.id}" aria-label="Snap di ${esc(laneName(l))}">${ic('cam')}</button><button class="ib" data-a="laneMenu" data-id="${l.id}" aria-label="Menu ${esc(laneName(l))}">${ic('more')}</button></li>`; }).join('')}</ul>`
+  ${S.lanes.length ? `<ul class="list">${S.lanes.map(l => { const ps = lanePhotos(l.id); return `<li class="lrow"><button class="item" data-a="shootLane" data-id="${l.id}"><b>${esc(laneName(l))}</b><span>${n2(filled(l.id).length, 'rumah')}, ${n2(ps.length, 'gambar')}</span>${unsaved(l) ? '<em>Belum dieksport</em>' : ps.length ? '<em class="ok">Sudah dieksport</em>' : ''}</button><button class="ib cam" data-a="shootLane" data-id="${l.id}" aria-label="Snap di ${esc(laneName(l))}">${ic('cam')}</button><button class="ib" data-a="laneMenu" data-id="${l.id}" aria-label="Menu ${esc(laneName(l))}">${ic('more')}</button></li>`; }).join('')}</ul>`
     : `<div class="empty"><h2>Belum ada lorong</h2><p>Tulis nama lorong sebelum turun ke tapak, atau terus snap dan isi nama kemudian.</p></div>`}
   <div class="pad"><button class="btn wide" data-a="addLanes">${ic('plus')}Tambah lorong</button>${blok() ? '' : `<button class="btn wide" data-a="blokStart">${ic('turn')}Pusing blok, untuk taman besar</button>`}${bin ? `<button class="btn wide plain" data-a="bin">Tong sampah (${bin})</button>` : ''}</div>
   <div class="foot">${n ? `<button class="btn" data-a="semak">Semak</button><button class="btn" data-a="export">Eksport</button>` : ''}<button class="btn yel" data-a="shoot">${ic('cam')}${S.lanes.length ? 'Snap' : 'Terus snap'}</button></div>`;
 }
-async function openProj(id) { if (!await loadProject(id)) return go('home'); undoStack = []; semakLid = null; extra = { a: null, b: null }; lastB = { a: null, b: null }; S.free = false; S.proj.used = Date.now(); put('projects', S.proj); go('proj'); }
+async function openProj(id) { if (!await loadProject(id)) return go('home'); undoStack = []; semakLid = null; S.free = false; S.proj.used = Date.now(); put('projects', S.proj); go('proj'); }
 
 /* ---------- kamera ---------- */
 let wake = null;
@@ -117,7 +117,7 @@ $('#zsr').addEventListener('pointerdown', () => { zsHeld = true; showSlider(); }
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (zsHeld) { zsHeld = false; showSlider(); } });
 camPinch($('#vf'), zoomed);
 const setBig = () => { const on = P.big !== false; cam.classList.toggle('large', on); $('#bBig').innerHTML = ic(on ? 'less' : 'full'); $('#bBig').setAttribute('aria-label', on ? 'Tunjuk semua kawalan' : 'Besarkan kamera'); };
-const plateHTML = h => `<span>${esc(houseName(h))}</span>`;
+const plateHTML = h => `<span class="pu">${esc(houseName(h))}</span>`;
 function drawCam() {
   const l = lane(S.lid), h = house(S.hid); if (!l || !h) return; setBig(); drawBlok();
   const hs = housesOf(l.id), i = hs.indexOf(h), ps = photosOf(h.id);
@@ -125,18 +125,18 @@ function drawCam() {
   const cur = ps.find(p => p.id === S.sel), last = cur && cur === ps.at(-1);
   $('#laneBtn').innerHTML = `<b>${esc(laneName(l))}</b>${ic('down')}`;
   $('#plate').innerHTML = plateHTML(h); $('#plate').classList.toggle('auto', h.auto); $('#plate').classList.toggle('word', !h.no || houseName(h).length > 5);
-  $('#laneChip').innerHTML = `<span>${esc(laneName(l))}</span>${ic('down')}`; $('#bSkip').disabled = ps.length > 0;
-  // Barisan nombor: huruf di bawah nombor ialah gambar yang sudah ada (Depan, Sisi, Belakang, Plat, ? belum label).
+  $('#laneChip').innerHTML = `<span>${esc(laneName(l))}</span>${ic('down')}`;
+  // Barisan nombor: bilangan gambar ditulis di bawah nombor rumah.
   // Hanya butang yang berubah dilukis semula, supaya lorong panjang tidak menjadi lambat.
-  const got = labelsByHouse(), hb = $('#hbar'), same = hb.children.length === hs.length && hs.every((x, j) => hb.children[j].dataset.id === x.id);
-  const html = hs.map((x, j) => { const g = got.get(x.id); return `<button data-a="goH" data-id="${x.id}" class="${x === h ? 'on' : ''}${x.auto ? ' auto' : ''}" aria-label="${esc(x.no || 'Rumah ' + (j + 1))}, ${g ? n2(g.size, 'jenis gambar') : 'kosong'}"><b>${esc(x.no || 'R' + (j + 1))}</b><span>${g ? ['Depan', 'Sisi', 'Belakang', 'Plat', ''].filter(c => g.has(c)).map(c => c[0] || '?').join(' ') : x.skip || x.bskip ? 'langkau' : 'kosong'}</span></button>`; });
+  const got = kiraRumah(), hb = $('#hbar'), same = hb.children.length === hs.length && hs.every((x, j) => hb.children[j].dataset.id === x.id);
+  const html = hs.map((x, j) => { const g = got.get(x.id); return `<button data-a="goH" data-id="${x.id}" class="${x === h ? 'on' : ''}${x.auto ? ' auto' : ''}" aria-label="${esc(x.no || 'Rumah ' + (j + 1))}, ${g ? n2(g.n, 'gambar') : 'kosong'}"><span class="pu"><b>${esc(x.no || j + 1)}</b><small>${g ? n2(g.n, 'gbr') : 'kosong'}</small></span></button>`; });
   if (same) html.forEach((x, j) => { if (hb.children[j].src0 !== x) { hb.children[j].outerHTML = x; hb.children[j].src0 = x; } }); else { hb.innerHTML = html.join(''); html.forEach((x, j) => hb.children[j].src0 = x); }
   const key = l.id + h.id + hs.length + innerWidth, on = hb.children[i]; if (on && hb.key !== key) { hb.key = key; hb.scrollLeft = on.offsetLeft - (hb.clientWidth - on.offsetWidth) / 2; }
-  $('#strip').innerHTML = ps.length ? ps.map(p => `<button class="th${p.id === S.sel ? ' on' : ''}" data-a="thumb" data-id="${p.id}" aria-label="Gambar ${esc(p.label || 'belum label')}"><img data-p="${p.id}" src="${thumbURL(p) || KOSONG}" alt=""><i class="${p.label ? '' : 'none'}">${p.label || '?'}</i></button>`).join('') : '<p>Gambar pertama terus ditanda Depan.</p>';
+  $('#strip').innerHTML = ps.length ? ps.map(p => `<button class="th${p.id === S.sel ? ' on' : ''}" data-a="thumb" data-id="${p.id}" aria-label="Gambar ${esc(p.label || 'belum label')}"><img data-p="${p.id}" src="${thumbURL(p) || KOSONG}" alt="">${p.label ? `<i>${p.label}</i>` : ''}</button>`).join('') : '<p>Snap, kemudian Next. Label tidak wajib.</p>';
   $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('#labCap').textContent = !cur ? 'Label gambar' : last ? 'Tanda gambar terakhir' : 'Tanda gambar yang dipilih';
-  $('#labels').innerHTML = LABELS.map(x => `<button data-a="label" data-l="${x}" ${cur ? '' : 'disabled'} class="${cur?.label === x ? 'on' : ''}" aria-pressed="${cur?.label === x}">${x}</button>`).join('');
-  $('#bUndo').disabled = !undoStack.length; const nx = hs[i + 1] ? houseName(hs[i + 1]) : nextNumber(h.no, l.step) || 'Rumah baru'; $('#bNext').innerHTML = `Seterusnya<b>${esc(nx)}</b>`;
+  $('#labels').innerHTML = LABELS.map(x => `<button data-a="label" data-l="${x}" ${cur ? '' : 'disabled'} class="${cur?.label === x ? 'on' : ''}" aria-pressed="${cur?.label === x}"><span class="pu">${x}</span></button>`).join('');
+  $('#bUndo').disabled = !undoStack.length; $('#bNext').innerHTML = `<span class="pu"><b>Next</b>${esc(hs[i + 1] ? houseName(hs[i + 1]) : 'Rumah ' + (hs.length + 1))}</span>`; $('#bNext').classList.toggle('hot', ps.length > 0);
   drawSaving(); saveP({ lid: S.lid, hid: S.hid, last: { ...P.last, [S.lid]: S.hid } });
 }
 const drawSaving = () => { const e = $('#saving'); e.hidden = !pending; e.textContent = `Menyimpan ${pending}`; };
@@ -145,8 +145,8 @@ const undoable = (txt, fn) => { undoStack.push({ txt, fn }); if (undoStack.lengt
 
 addEventListener('resize', () => { if (screenName === 'cam') $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
 let lastT = 0;
-function keep(src, hid, t = Date.now(), label = '') {
-  const p = { id: uid(), pid: S.proj.id, hid, label, t, w: src.w || src.width, h: src.h || src.height, del: 0 }, lid = house(hid).lid;
+function keep(src, hid, t = Date.now(), m = '') {
+  const p = { id: uid(), pid: S.proj.id, hid, label: '', m, t, w: src.w || src.width, h: src.h || src.height, del: 0 }, lid = house(hid).lid;
   S.photos.push(p); S.sel = p.id; pending++;
   p.saving = (async () => {
     try { const r = await encode(src, th => { p.thumb = th; document.querySelectorAll(`img[data-p="${p.id}"]`).forEach(i => i.src = thumbURL(p)); }); p.w = r.w; p.h = r.h; await addPhoto(p, r.full); await touch(lid); return true; }
@@ -155,16 +155,52 @@ function keep(src, hid, t = Date.now(), label = '') {
   })();
   return p;
 }
-// Gambar pertama setiap rumah ditanda Depan supaya tidak perlu tekan label. Boleh ditukar bila-bila masa.
-const autoLabel = hid => photosOf(hid).some(p => p.label === 'Depan') ? '' : 'Depan';
+const sisiKini = () => { const b = inBlok(); return !b || S.free ? '' : b.p === 1 ? 'B' : 'A'; };
 let shots = 0;
+let snapT = 0;
 async function snap() {
+  if (performance.now() - snapT < 700) return; // tekan bertubi-tubi dikira satu
   if (pending >= 5) return toast('Tunggu sekejap, gambar sedang disimpan');
-  const c = grab(); if (!c) return toast('Kamera belum sedia');
+  const c = grab(); if (!c) return toast('Kamera belum sedia'); snapT = performance.now();
+  const tanya = photosOf(S.hid).length > 0 && curiga(S.hid); langkahSifar();
   navigator.vibrate?.(25); const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-  const p = keep(c, S.hid, lastT = Math.max(Date.now(), lastT + 1), autoLabel(S.hid));
+  const p = keep(c, S.hid, lastT = Math.max(Date.now(), lastT + 1), sisiKini());
   undoable('Gambar dibuang ke tong sampah', () => trash([p])); drawCam();
+  if (tanya && await tanyaRumah(p, houseName(house(S.hid)))) await rumahBaru(p);
   if (++shots % 10 === 1) { const s = await space(); if (s && s.shots < 150) toast(`Ruang hampir penuh. Tinggal lebih kurang ${s.shots} gambar.`, true); }
+}
+/* ---------- terlupa Next ---------- */
+// App bertanya hanya jika rumah ini sudah ada gambar dan staff nampaknya sudah berjalan sejak gambar terakhir.
+// Selepas dijawab "Masih", had untuk rumah itu dinaikkan supaya tidak bertanya berulang kali.
+const masih = {}; let akhirT = 0;
+const langkahSifar = () => { akhirT = Date.now(); K.langkah = 0; };
+function curiga(hid) { const g = Date.now() - akhirT, f = 1 + 1.5 * (masih[hid] || 0); return g > 2500 && (K.sensor ? K.langkah >= 6 * f || g > 25000 * f : g > 8000 * f); }
+async function tanyaRumah(p, nama) {
+  const lama = photosOf(p.hid).filter(x => x !== p && sisi(x) === sisi(p)).at(-1), img = x => `<img data-p="${x.id}" src="${thumbURL(x) || KOSONG}" alt="">`;
+  for (;;) {
+    const w = sheet(`<h2>Gambar baru ini rumah mana?</h2><div class="dua"><figure>${lama ? img(lama) : ''}<figcaption>Tadi, ${esc(nama)}</figcaption></figure><figure>${img(p)}<figcaption>Baru disnap</figcaption></figure></div><button class="btn wide hotb" data-v="baru" disabled>Rumah baru</button><button class="btn wide" data-v="masih" disabled>Masih ${esc(nama)}</button>`);
+    dlg.dataset.busy = 1; dlg.classList.add('atas'); setTimeout(() => dlg.querySelectorAll('.btn').forEach(b => b.disabled = false), 500); // supaya jari yang masih menekan Snap tidak terjawab
+    const v = await w; dlg.classList.remove('atas'); if (v === 'baru') return true;
+    if (v === 'masih') { masih[p.hid] = (masih[p.hid] || 0) + 1; langkahSifar(); return false; }
+    if (screenName !== 'cam' || $('#other')) return false; // wajib dijawab, kecuali kamera sudah ditutup
+  }
+}
+// Pindah ke rumah berikutnya serta-merta, sebelum storan siap, supaya snap yang laju tidak masuk rumah lama.
+function maju() {
+  const hs = housesOf(S.lid), i = hs.findIndex(h => h.id === S.hid); S.sel = null; langkahSifar();
+  if (i < hs.length - 1) { S.hid = hs[i + 1].id; return null; }
+  const w = newHouse(S.lid), h = S.houses.at(-1); S.hid = h.id; w.catch(e => fail(e)); return h;
+}
+async function rumahBaru(p) {
+  const was = p.hid, h = maju(), to = S.hid; p.hid = to; S.sel = p.id; drawCam();
+  undoable('Gambar kembali ke rumah tadi', async () => { p.hid = was; await putPhotos([p]); if (h && !S.photos.some(x => x.hid === h.id)) await removeHouses([h.id]); S.hid = was; });
+  await putPhotos([p]); toast(`Dipindah ke ${houseName(house(to))}`);
+}
+let nextT = 0;
+async function nextH() {
+  if (performance.now() - nextT < 400) return; nextT = performance.now();
+  const was = S.hid, lid = S.lid, b = inBlok(), h = maju(); navigator.vibrate?.(15); drawCam();
+  if (h) { undoable('Kembali ke rumah sebelum', async () => { if (!S.photos.some(p => p.hid === h.id)) await removeHouses([h.id]); S.lid = house(was)?.lid || lid; S.hid = was; }); if (b?.p === 2) toast(`Lebih daripada ${housesOf(lid).length - 1} rumah di lorong belakang. Jika sudah habis, tekan Siap.`); }
 }
 async function trash(list, on = 1) { list.forEach(p => p.del = on ? Date.now() : 0); await putPhotos(list); for (const l of new Set(list.map(p => house(p.hid)?.lid))) await touch(l); }
 const touchOf = async (list, more = []) => { for (const x of new Set([...list.map(p => house(p.hid)?.lid), ...more])) await touch(x); };
@@ -181,27 +217,23 @@ async function nextH(skip) {
   }
   S.sel = null; navigator.vibrate?.(15); drawCam();
 }
-async function skipH() { const h = house(S.hid); if (photosOf(h.id).length) return; h.skip = 1; await put('houses', h); await nextH(true); undoStack.push({ txt: 'Rumah tidak lagi dilangkau', fn: async () => { delete h.skip; await put('houses', h); S.lid = h.lid; S.hid = h.id; } }); toast(`${houseName(h)} dilangkau`); }
 
 async function numSheet(h, title = 'Nombor rumah') {
-  let v = h.no, fresh = true, st = lane(h.lid).step || 0; const steps = [[0, 'Tiada'], [1, '+1'], [2, '+2'], [-1, '−1'], [-2, '−2']];
-  const inp = () => $('#num'), showSteps = () => dlg.querySelectorAll('[data-k^=s]').forEach(b => b.classList.toggle('on', +b.dataset.k.slice(1) === st));
-  const p = sheet(`<h2>${esc(title)}</h2><input id="num" class="numin" value="${esc(v)}" placeholder="${esc(houseName(h))}" inputmode="none" autocomplete="off" aria-label="Nombor rumah">
+  let v = h.no, fresh = true; const inp = () => $('#num');
+  const p = sheet(`<h2>${esc(title)}</h2><p class="hint">Tidak wajib. Kosongkan untuk kekal ${esc(h.no ? 'ikut turutan' : houseName(h))}.</p><input id="num" class="numin" value="${esc(v)}" placeholder="${esc(houseName(h))}" inputmode="none" autocomplete="off" aria-label="Nombor rumah">
   <div class="keys">${['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', '-', 'abc', '0', 'del', 'clr'].map(k => `<button data-k="k${k}">${{ abc: 'ABC', del: 'Padam', clr: 'Kosong' }[k] || k}</button>`).join('')}</div>
-  <p class="cap">Cadangan nombor rumah seterusnya</p><div class="seg">${steps.map(([n, t]) => `<button data-k="s${n}">${t}</button>`).join('')}</div>
   <label>Catatan<input id="nnote" value="${esc(h.note)}" placeholder="Cth: tiada orang, pagar berkunci" autocomplete="off"></label>
   <button class="btn wide plain" data-v="ins">Simpan dan sisip rumah selepas ini</button>
   <div class="row"><button class="btn" data-v="">Batal</button><button class="btn pri" data-v="ok">Simpan</button></div>`, k => {
     const i = inp(), c = k.slice(1);
-    if (k[0] === 's') { st = +c; return showSteps(); }
     if (c === 'abc') { i.inputMode = 'text'; i.blur(); i.focus(); fresh = false; return; }
     if (c === 'clr') i.value = ''; else if (c === 'del') i.value = i.value.slice(0, -1); else i.value = (fresh && /\d/.test(c) ? '' : i.value) + c;
     fresh = false;
   });
-  showSteps(); const r = await p; if (!r) return false;
-  const no = inp().value.trim().slice(0, 30), l = lane(h.lid), stepChanged = l.step !== st;
-  if (no !== h.no || h.auto) { h.no = no; h.auto = false; } h.note = $('#nnote').value.trim(); l.step = st;
-  await put('houses', h); await touch(l.id); if (h.no || stepChanged) await renumberAfter(h);
+  const r = await p; if (!r) return false;
+  const no = inp().value.trim().slice(0, 30), l = lane(h.lid);
+  if (no !== h.no || h.auto) { h.no = no; h.auto = false; } h.note = $('#nnote').value.trim();
+  await put('houses', h); await touch(l.id);
   if (h.no && housesOf(l.id).some(x => x !== h && x.no.toLowerCase() === h.no.toLowerCase())) toast(`Nombor ${h.no} sudah ada di lorong ini. Semak semula.`, true);
   if (r === 'ins') { const n = await newHouse(l.id, h); S.hid = n.id; S.sel = null; }
   return true;
@@ -245,7 +277,7 @@ async function importFiles(files, own, nat) {
   for (const g of groups) {
     if (halt()) break;
     if (i++) hid = (await newHouse(lid0)).id; else if (groups.length > 1 && photosOf(hid).length) hid = (await newHouse(lid0)).id;
-    for (const x of g) { if (halt()) break; try { const c = await fileCanvas(x.f); if (!same()) break; const p = keep(c, hid, x.t || Date.now(), nat ? autoLabel(hid) : ''); (await p.saving) ? ok++ : bad++; if (own) undoable('Gambar dibuang ke tong sampah', () => trash([p])); } catch { bad++; } bar?.tick(); }
+    for (const x of g) { if (halt()) break; try { const c = await fileCanvas(x.f); if (!same()) break; const p = keep(c, hid, x.t || Date.now(), nat ? sisiKini() : ''); (await p.saving) ? ok++ : bad++; if (own) undoable('Gambar dibuang ke tong sampah', () => trash([p])); } catch { bad++; } bar?.tick(); }
   }
   const cut = files.length - ok - bad; bar?.end(); if (same() && S.lid === lid0 && house(hid)) S.hid = hid; if (screenName === 'cam') drawCam();
   if (cut) toast(`Import berhenti. ${ok} gambar masuk, ${cut} belum.`, true); else if (bad) toast(`${bad} gambar tidak dapat dibaca. ${ok} berjaya.`, true); else if (files.length > 1) toast(`${ok} gambar dimasukkan`);
@@ -360,21 +392,24 @@ async function directSheet(fs, L, t0) {
 async function exportSheet() {
   await Promise.allSettled(S.photos.map(p => p.saving));
   const ls = S.lanes.filter(l => lanePhotos(l.id).length); if (!ls.length) return toast('Belum ada gambar untuk dieksport');
-  const some = ls.some(unsaved), bare = ls.reduce((a, l) => a + lanePhotos(l.id).filter(p => !p.label).length, 0); let ids = [];
-  const p = sheet(`<h2>Eksport</h2>${bare ? `<p class="hint">${bare} gambar belum dilabel. Nama failnya akan tertulis BelumLabel.</p>` : ''}<div class="checks">${ls.map(l => `<label><input type="checkbox" value="${l.id}" ${!some || unsaved(l) ? 'checked' : ''}><span><b>${esc(laneName(l))}</b> ${n2(lanePhotos(l.id).length, 'gambar')}${unsaved(l) ? '' : ', sudah dieksport'}</span></label>`).join('')}</div>
-  <button class="btn wide pri" data-v="zip">ZIP ikut lorong, gambar penuh</button><button class="btn wide" data-v="ringan">ZIP ringan, gambar dikecilkan</button><p class="hint">ZIP melebihi 100 MB dipecahkan supaya lebih mudah dibuka di telefon. ZIP ringan sesuai untuk WhatsApp. Gambar asal dalam app tidak berubah.</p><button class="btn wide" data-v="terus">Gambar dalam folder rumah, tanpa ZIP</button><p class="hint">Guna ini jika telefon tidak dapat membuka ZIP.</p><button class="btn wide" data-v="pdf">PDF, laporan gambar</button><button class="btn wide" data-v="bak">Sandaran, boleh dipulihkan semula</button><p class="hint">Sandaran boleh dibuka semula dalam app ini, atau digabungkan dengan projek staff lain.</p>`);
-  const v = await p; if (!v) return; ids = [...dlg.querySelectorAll('.checks input:checked')].map(i => i.value);
+  const semua = ls.reduce((a, l) => a + lanePhotos(l.id).length, 0); let ids = [];
+  const p = sheet(`<h2>Eksport ${esc(S.proj.name)}</h2><p>Semua ${n2(ls.length, 'lorong')}, ${n2(semua, 'gambar')}. Folder disusun Taman, Lorong, Rumah.</p>
+  <button class="btn wide pri" data-v="zip">ZIP satu taman</button><button class="btn wide" data-v="terus">Folder satu taman, tanpa ZIP</button><p class="hint">Pilih tanpa ZIP jika telefon tidak dapat membuka ZIP.</p>
+  <button class="btn wide" data-v="ringan">ZIP ringan, untuk WhatsApp</button><button class="btn wide" data-v="pdf">PDF, laporan gambar</button><button class="btn wide" data-v="bak">Sandaran, boleh dipulihkan semula</button>
+  ${ls.length > 1 ? `<details><summary>Pilih lorong tertentu sahaja</summary><div class="checks">${ls.map(l => `<label><input type="checkbox" value="${l.id}" checked><span><b>${esc(laneName(l))}</b> ${n2(lanePhotos(l.id).length, 'gambar')}${unsaved(l) ? '' : ', sudah dieksport'}</span></label>`).join('')}</div></details>` : ''}`);
+  const v = await p; if (!v) return; ids = ls.length > 1 ? [...dlg.querySelectorAll('.checks input:checked')].map(i => i.value) : [ls[0].id];
   const L = ls.filter(l => ids.includes(l.id)); if (!L.length) return toast('Pilih sekurang-kurangnya satu lorong');
   const t0 = Date.now(), who = P.staff ? '_' + clean(P.staff) : '', base = clean(S.proj.name), n = L.reduce((a, l) => a + lanePhotos(l.id).length, 0), bar = progress({ zip: 'Membuat ZIP', ringan: 'Membuat ZIP ringan', terus: 'Menyediakan gambar', pdf: 'Membuat PDF', bak: 'Membuat sandaran' }[v], n), out = [];
   try {
     if (v === 'terus') { const fs = await directFiles(L, bar.tick, bar.stop); if (!fs) return toast('Eksport dibatalkan'); await directSheet(fs, L, t0); if (screenName !== 'cam') draw(); return; }
-    if (v === 'zip' || v === 'ringan') { const light = v === 'ringan', used = new Set(); for (const l of L) { const z = await makeZip(l, bar.tick, bar.stop, light); if (!z) return toast('Eksport dibatalkan'); let nm = `${base}_${clean(laneName(l))}`; while (used.has(nm.toLowerCase())) nm += ' 2'; used.add(nm.toLowerCase()); z.forEach((b, i) => out.push({ f: new File([b], `${nm}${light ? '_ringan' : ''}${who}_${ymd()}${z.length > 1 ? `_Bahagian ${i + 1} dari ${z.length}` : ''}.zip`, { type: 'application/zip' }), ls: light ? [] : [l] })); } }
+if (v === 'zip' || v === 'ringan') { const light = v === 'ringan', z = await makeZip(L, bar.tick, bar.stop, light); if (!z) return toast('Eksport dibatalkan'); const nm = `${base}${L.length === 1 && ls.length > 1 ? '_' + clean(laneName(L[0])) : ''}`; z.forEach((b, i) => out.push({ f: new File([b], `${nm}${light ? '_ringan' : ''}${who}_${ymd()}${z.length > 1 ? `_Bahagian ${i + 1} dari ${z.length}` : ''}.zip`, { type: 'application/zip' }), ls: light ? [] : L })); }
     else { const b = v === 'pdf' ? await makePdf(L, P.staff, bar.tick, bar.stop) : await makeBackup(L, bar.tick, bar.stop); if (!b) return toast('Eksport dibatalkan'); out.push({ f: new File([b], v === 'pdf' ? `${base}${L.length === 1 ? '_' + clean(laneName(L[0])) : ''}${who}_${ymd()}.pdf` : `Sandaran_${base}${who}_${ymd()}.zip`, { type: b.type }), ls: v === 'pdf' ? [] : L }); }
   } catch (e) { bar.end(); return fail(e, 'Eksport gagal'); }
   const can = f => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
   // Lorong dikira sudah dieksport hanya bila semua bahagiannya disimpan.
   const mark = async i => { out[i].ok = true; for (const l of out[i].ls) if (out.every(o => o.ok || !o.ls.includes(l))) { if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); } } };
-  await sheet(`<h2>Fail sudah siap</h2>${out.map((o, i) => `<div class="file" data-r="${i}"><p><b>${esc(o.f.name)}</b><span>${mb(o.f.size)}</span><em></em></p><button class="btn pri" data-k="d${i}">Simpan</button>${can(o.f) ? `<button class="btn" data-k="h${i}">Kongsi</button>` : ''}</div>`).join('')}<p class="hint">Fail disimpan dalam folder Muat Turun. ${out.some(o => !can(o.f)) ? 'Chrome tidak membenarkan ZIP dikongsi terus, jadi lampirkan fail itu dari Drive, WhatsApp atau emel.' : ''}</p><button class="btn wide" data-v="">Selesai</button>`, async (k, btn) => {
+  await sheet(`<h2>Fail sudah siap</h2>${out.length > 1 ? `<button class="btn wide pri" data-k="all">Simpan semua ${out.length} bahagian</button>` : ''}${out.map((o, i) => `<div class="file" data-r="${i}"><p><b>${esc(o.f.name)}</b><span>${mb(o.f.size)}</span><em></em></p><button class="btn pri" data-k="d${i}">Simpan</button>${can(o.f) ? `<button class="btn" data-k="h${i}">Kongsi</button>` : ''}</div>`).join('')}<p class="hint">Fail disimpan dalam folder Muat Turun. ${out.some(o => !can(o.f)) ? 'Chrome tidak membenarkan ZIP dikongsi terus, jadi lampirkan fail itu dari Drive, WhatsApp atau emel.' : ''}</p><button class="btn wide" data-v="">Selesai</button>`, async (k, btn) => {
+    if (k === 'all') { btn.disabled = true; for (let i = 0; i < out.length; i++) { saveFile(out[i].f); rowDone(i, 'Muat turun dimulakan. Fail ada dalam folder Download.'); await mark(i); await new Promise(r => setTimeout(r, 1200)); } btn.innerHTML = ic('ok') + 'Semua dihantar ke Download'; return; }
     const i = +k.slice(1), f = out[i].f;
     if (k[0] === 'd') { saveFile(f); rowDone(i, 'Muat turun dimulakan. Fail ada dalam folder Download.', btn, 'Simpan lagi'); await mark(i); } else try { await navigator.share({ files: [f], title: f.name }); rowDone(i, 'Sudah dikongsi', btn, 'Kongsi lagi'); await mark(i); } catch (e) { if (e.name !== 'AbortError') fail(e, 'Tidak dapat dikongsi. Tekan Simpan'); }
   });
@@ -403,7 +438,7 @@ const A = {
   ...BLOK_A, shoot: () => { S.free = false; return shoot(P.lid, P.hid, 'proj'); }, shootLane: d => { S.free = false; return shoot(d.id, null, 'proj'); }, shootSemak: () => { pick = null; S.free = false; shoot(semakLid, null, 'semak'); }, shootHouse: d => { S.free = true; return shoot(house(d.id).lid, d.id, 'semak'); }, // S.free: tambah gambar satu rumah, bukan ikut lorong belakang
   bin: () => go('sampah'), export: exportSheet,
   // kamera
-  bigCam: () => { saveP({ big: P.big === false }); drawCam(); }, snap, nextH: () => nextH(), skipH, goH: d => { S.hid = d.id; S.sel = null; drawCam(); }, lanePick, retryCam: camOpen, torch: async () => { await camTorch(); $('#bTorch').classList.toggle('on', K.torch); },
+  bigCam: () => { saveP({ big: P.big === false }); drawCam(); }, snap, nextH, goH: d => { S.hid = d.id; S.sel = null; langkahSifar(); drawCam(); }, lanePick, retryCam: camOpen, torch: async () => { await camTorch(); $('#bTorch').classList.toggle('on', K.torch); },
   gallery: () => $('#fGal').click(), native: () => inLorong() ? toast('Tekan butang snap kiri atau kanan di bawah') : $('#fNat').click(), zoom: d => zoomSoon(+d.z, zoomed),
   numSheet: async () => { await numSheet(house(S.hid)); drawCam(); }, numHouse: async d => { const keepH = S.hid; await numSheet(house(d.id)); S.hid = keepH; draw(); },
   thumb: d => { if (S.sel === d.id) openView(d.id); else { S.sel = d.id; drawCam(); } },
@@ -459,7 +494,7 @@ if ('serviceWorker' in navigator) {
 addEventListener('contextmenu', e => { if (e.target.closest('img,button,video')) e.preventDefault(); });
 addEventListener('unhandledrejection', e => fail(e.reason));
 
-for (const [id, h] of Object.entries({ camBack: ic('back'), bUndo: ic('undo') + 'Undo', bGal: ic('img') + '<span class="lg">Galeri</span>', bNat: ic('phone') + '<span class="lg">Kamera telefon</span>', bTorch: ic('torch') })) $('#' + id).innerHTML = h;
+for (const [id, h] of Object.entries({ camBack: ic('back'), bUndo: `<span class="pu">${ic('undo')}Undo</span>`, bGal: ic('img') + '<span class="lg">Galeri</span>', bNat: ic('phone') + '<span class="lg">Kamera telefon</span>', bTorch: ic('torch') })) $('#' + id).innerHTML = h;
 (async () => {
   try { if (P.pid && P.screen && P.screen !== 'home' && await loadProject(P.pid)) { S.hid = P.hid; if (P.screen === 'cam') return await shoot(P.lid, P.hid, 'proj'); return go(P.screen); } go('home'); }
   catch (e) { page.innerHTML = '<div class="empty"><h2>Storan tidak dapat dibuka</h2><p>Buka app ini dalam Chrome biasa, bukan mod Incognito, dan pastikan telefon masih ada ruang.</p></div>'; console.error(e); }

@@ -75,14 +75,18 @@ async function camTorch() { try { await K.track.applyConstraints({ advanced: [{ 
 
 // Sensor gerakan hanya dibaca semasa kamera terbuka, dan paling kerap 5 kali sesaat.
 let gerakT = 0;
+K.langkah = 0; K.sensor = false; let gP = 9.8, naik = false, langkahT = 0;
 function gerak(e) {
+  // Kira langkah berjalan: setiap hentakan kaki ialah satu puncak yang jelas melebihi purata.
+  const a = e.accelerationIncludingGravity;
+  if (a && a.x != null) { K.sensor = true; const m = Math.hypot(a.x, a.y, a.z); gP += (m - gP) * .05; const d = m - gP; if (!naik && d > 1.3 && e.timeStamp - langkahT > 280) { naik = true; langkahT = e.timeStamp; K.langkah++; } else if (d < .4) naik = false; }
   if (e.timeStamp - gerakT < 200) return; gerakT = e.timeStamp;
   const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
   const upright = (screen.orientation?.angle || 0) === 0; let t = K.tilt;
   if (!upright) t = 0;
   else if (Math.abs(g.x) > 7 && Math.abs(g.y) < 4) t = g.x > 0 ? -90 : 90;
   else if (Math.abs(g.y) > 6) t = 0;
-  if (t !== K.tilt) { K.tilt = t; document.getElementById('tilt').hidden = !t; }
+  if (t !== K.tilt) { K.tilt = t; const c = document.getElementById('cam'); c.style.setProperty('--rot', -t + 'deg'); document.body.classList.toggle('miring', !!t); document.body.style.setProperty('--rot', -t + 'deg'); }
 }
 
 function drawTo(src, sw, sh, crop, rot, max) {
