@@ -60,6 +60,8 @@ const house = id => S.houses.find(h => h.id === id);
 const laneName = l => l?.name || 'Tanpa nama lorong';
 const housesOf = lid => S.houses.filter(h => h.lid === lid).sort((a, b) => a.order - b.order);
 const photosOf = hid => S.photos.filter(p => p.hid === hid && !p.del).sort((a, b) => a.t - b.t);
+// Label yang ada bagi setiap rumah, dikira sekali untuk semua rumah.
+const labelsByHouse = () => { const m = new Map(); for (const p of S.photos) if (!p.del) { let s = m.get(p.hid); if (!s) m.set(p.hid, s = new Set()); s.add(p.label); } return m; };
 const filled = lid => housesOf(lid).filter(h => photosOf(h.id).length);
 const lanePhotos = lid => { const s = new Set(housesOf(lid).map(h => h.id)); return S.photos.filter(p => !p.del && s.has(p.hid)); };
 const houseName = h => h.no || 'Rumah ' + (housesOf(h.lid).indexOf(h) + 1);

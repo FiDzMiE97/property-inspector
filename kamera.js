@@ -2,13 +2,37 @@
 const K = { stream: null, track: null, zoom: 1, hw: false, torch: false, tilt: 0, starting: null, want: false };
 const MAXPX = 3000;
 
+// Strim besar membuat preview tersekat bila telefon digerakkan. Auto bermula pada 1920 x 1440 dengan 30 bingkai sesaat,
+// mengukur kelajuan sebenar, dan turun satu tahap jika masih lambat. Tahap yang sesuai diingat dalam telefon.
+const SAIZ = [[2560, 1920], [1920, 1440], [1600, 1200], [1280, 960]], LANCAR = 18;
+const tahap = () => P.kam === 'tajam' ? 0 : P.kam === 'laju' ? 3 : P.kamT || 1;
+function kiraFps(ms = 2000) {
+  const v = document.getElementById('vid'); if (!v.requestVideoFrameCallback) return Promise.resolve(0);
+  return new Promise(ok => { let a = null, z = null, on = true; const f = (t, m) => { if (!on) return; a ||= [t, m.presentedFrames]; z = [t, m.presentedFrames]; v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f);
+    setTimeout(() => { on = false; ok(a && z[0] > a[0] ? (z[1] - a[1]) * 1000 / (z[0] - a[0]) : 0); }, ms); });
+}
+let laras = 0;
+async function camLaras() {
+  const id = ++laras, tr = K.track, sama = () => id === laras && K.track === tr && !document.hidden, rehat = () => new Promise(r => setTimeout(r, 1200));
+  await rehat(); if (!sama()) return; const f = await kiraFps(); if (!sama() || !f) return; K.fps = f;
+  if (P.kam || f >= LANCAR || tahap() >= 3 || K.cukup) return;
+  if (K.zoom !== 1 || pending || dlg.open) return; // jangan ganggu kerja, cuba lagi bila kamera dibuka semula
+  const lama = tahap(); saveP({ kamT: lama + 1 }); K.dulu = K.dulu && K.dulu.t === lama - 1 ? K.dulu : { t: lama, f };
+  if (await camSemula()) { await rehat(); const g = await kiraFps(); if (!g || !K.track) return; K.fps = g;
+    if (g < f * 1.2) { K.cukup = true; saveP({ kamT: lama }); await camSemula(); } // saiz bukan puncanya, contohnya cahaya gelap: kembali ke gambar lebih tajam
+    else if (g < LANCAR) camLaras(); }
+}
+async function camSemula() {
+  if (!K.want) return false; K.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); K.stream = K.track = null;
+  try { await camStart(); drawZoom(); return true; } catch { camOpen(); return false; }
+}
 function camStart() {
   K.want = true;
   return K.starting ||= (async () => {
     const v = document.getElementById('vid');
     if (K.track?.readyState === 'live') return;
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NoCam' });
-    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } } });
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: SAIZ[tahap()][0] }, height: { ideal: SAIZ[tahap()][1] }, frameRate: { ideal: 30 } } });
     if (!K.want) { s.getTracks().forEach(t => t.stop()); return; }
     K.stream = s; K.track = s.getVideoTracks()[0]; v.srcObject = s;
     K.track.onended = () => { K.track = null; if (K.want && !document.hidden) camOpen(); };
@@ -19,7 +43,7 @@ function camStart() {
   })().finally(() => K.starting = null);
 }
 function camStop() {
-  K.want = false; K.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
+  K.want = false; laras++; K.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
   K.stream = K.track = null; document.getElementById('vid').srcObject = null;
 }
 function zoomSteps() {
@@ -66,6 +90,51 @@ function drawTo(src, sw, sh, crop, rot, max) {
 function camFrame(max = MAXPX) {
   const v = document.getElementById('vid'); if (!v.videoWidth || v.readyState < 2) return null;
   return drawTo(v, v.videoWidth, v.videoHeight, K.hw ? 1 : K.zoom, K.tilt, max);
+}
+// Gambar diputar, dikecilkan dan dimampatkan dalam Worker supaya skrin dan preview tidak tersekat semasa snap.
+// grab() hanya menyalin bingkai semasa. Jika Worker tidak boleh digunakan, cara kanvas biasa mengambil alih.
+const KW = { w: null, ok: false, n: 0, wait: new Map() };
+function kerjaGambar() {
+  const lukis = (src, sw, sh, crop, rot, max) => {
+    const cw = sw / crop, ch = sh / crop, k = Math.min(1, max / Math.max(cw, ch)), w = Math.round(cw * k), h = Math.round(ch * k), t = rot % 180 !== 0, c = new OffscreenCanvas(t ? h : w, t ? w : h), x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high'; x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180); x.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, -w / 2, -h / 2, w, h); return c;
+  };
+  onmessage = async e => {
+    const { id, src, crop, rot, max } = e.data;
+    try {
+      const c = lukis(src, src.displayWidth || src.width, src.displayHeight || src.height, crop, rot, max); src.close(); const s = lukis(c, c.width, c.height, 1, 0, 320);
+      const th = await s.convertToBlob({ type: 'image/jpeg', quality: .75 }); postMessage({ id, th });
+      const full = await c.convertToBlob({ type: 'image/jpeg', quality: .88 }); postMessage({ id, full, w: c.width, h: c.height });
+    } catch (x) { postMessage({ id, err: String(x?.message || x) }); }
+  };
+}
+function hantar(src, crop, rot, max, onthumb) {
+  return new Promise((ok, no) => { const id = ++KW.n; KW.wait.set(id, { ok, no, onthumb, th: null }); KW.w.postMessage({ id, src, crop, rot, max }, [src]); });
+}
+async function kerjaMula() {
+  if (KW.w || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function') return;
+  try {
+    KW.w = new Worker(URL.createObjectURL(new Blob([`(${kerjaGambar})()`], { type: 'text/javascript' })));
+    const mati = () => { KW.ok = false; for (const q of KW.wait.values()) q.no(new Error('Gambar gagal diproses')); KW.wait.clear(); };
+    KW.w.onerror = mati;
+    KW.w.onmessage = e => { const d = e.data, q = KW.wait.get(d.id); if (!q) return; if (d.err) { KW.wait.delete(d.id); q.no(new Error(d.err)); } else if (d.th) { q.th = d.th; q.onthumb?.(d.th); } else { KW.wait.delete(d.id); q.ok({ full: d.full, th: q.th, w: d.w, h: d.h }); } };
+    const c = document.createElement('canvas'); c.width = 8; c.height = 6; c.getContext('2d').fillRect(0, 0, 8, 6); // cuba sekali dahulu sebelum dipercayai dengan gambar sebenar
+    const r = await hantar(await createImageBitmap(c), 1, 90, 100); KW.ok = r.w === 6 && r.h === 8 && r.full.size > 0 && r.th.size > 0;
+  } catch { KW.ok = false; }
+}
+function grab() {
+  const v = document.getElementById('vid'); if (!v.videoWidth || v.readyState < 2) return null;
+  if (!KW.ok) return camFrame();
+  // VideoFrame tidak menyalin piksel, jadi paling laju. Hanya diguna jika pelayar faham putaran kamera dan saiznya sepadan,
+  // dan tiada gambar lain dalam giliran kerana bingkai yang ditahan boleh menyekat preview.
+  let bm = null;
+  if (!KW.wait.size && typeof VideoFrame === 'function' && 'rotation' in VideoFrame.prototype) try { bm = new VideoFrame(v); if (bm.displayWidth !== v.videoWidth || bm.displayHeight !== v.videoHeight) { bm.close(); bm = null; } } catch { bm = null; }
+  return { bm: bm || createImageBitmap(v), w: v.videoWidth, h: v.videoHeight, crop: K.hw ? 1 : K.zoom, rot: K.tilt };
+}
+// Pulangan: gambar penuh, gambar kecil dan saiznya. onthumb dipanggil sebaik gambar kecil siap.
+async function encode(src, onthumb) {
+  if (src.bm) return hantar(await src.bm, src.crop, src.rot, MAXPX, onthumb);
+  const w = src.width, h = src.height, th = await toBlob(smallOf(src), .75); onthumb(th); const full = await toBlob(src); src.width = 0; return { full, th, w, h };
 }
 const toBlob = (c, q = .88) => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Gambar gagal diproses')), 'image/jpeg', q));
 const smallOf = c => drawTo(c, c.width, c.height, 1, 0, 320);

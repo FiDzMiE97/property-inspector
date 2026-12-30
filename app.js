@@ -36,7 +36,7 @@ function sheet(html, onact) {
 }
 const ask = (t, body, yes, danger) => sheet(`<h2>${esc(t)}</h2><p>${esc(body)}</p><div class="row"><button class="btn" data-v="">Batal</button><button class="btn ${danger ? 'red' : 'pri'}" data-v="y">${esc(yes)}</button></div>`).then(v => v === 'y');
 async function form(t, fields, yes = 'Simpan') {
-  const vals = {}; const p = sheet(`<form><h2>${esc(t)}</h2>${fields.map(f => `<label>${esc(f.l)}${f.rows ? `<textarea id="f_${f.k}" rows="${f.rows}" placeholder="${esc(f.ph)}">${esc(f.v)}</textarea>` : `<input id="f_${f.k}" value="${esc(f.v)}" placeholder="${esc(f.ph)}" autocomplete="off" ${f.need ? 'required' : ''}>`}</label>${f.h ? `<p class="hint">${esc(f.h)}</p>` : ''}`).join('')}<div class="row"><button type="button" class="btn" data-v="">Batal</button><button class="btn pri">${esc(yes)}</button></div></form>`);
+  const vals = {}; const p = sheet(`<form><h2>${esc(t)}</h2>${fields.map(f => `<label>${esc(f.l)}${f.opt ? `<select id="f_${f.k}">${f.opt.map(([v, t]) => `<option value="${v}" ${v === f.v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : f.rows ? `<textarea id="f_${f.k}" rows="${f.rows}" placeholder="${esc(f.ph)}">${esc(f.v)}</textarea>` : `<input id="f_${f.k}" value="${esc(f.v)}" placeholder="${esc(f.ph)}" autocomplete="off" ${f.need ? 'required' : ''}>`}</label>${f.h ? `<p class="hint">${esc(f.h)}</p>` : ''}`).join('')}<div class="row"><button type="button" class="btn" data-v="">Batal</button><button class="btn pri">${esc(yes)}</button></div></form>`);
   $('#f_' + fields[0].k).focus(); return await p === 'ok' ? (fields.forEach(f => vals[f.k] = $('#f_' + f.k).value.trim()), vals) : null;
 }
 function fail(e, what = 'Tidak berjaya') { console.error(e); const full = /quota/i.test(e?.name + e?.message); toast(full ? `${what}. Storan telefon penuh, eksport dan kosongkan ruang dahulu.` : `${what}. ${e?.message || ''}`, true); }
@@ -91,7 +91,7 @@ async function shoot(lid, hid, from) {
 }
 async function camOpen() {
   const E = $('#cerr'); awake(true);
-  try { await camStart(); E.hidden = true; $('#bTorch').hidden = !K.caps?.torch; drawZoom(); }
+  kerjaMula(); try { await camStart(); E.hidden = true; $('#bTorch').hidden = !K.caps?.torch; drawZoom(); camLaras(); }
   catch (e) {
     const t = e.name === 'NotAllowedError' ? 'Kamera belum dibenarkan. Tekan ikon di sebelah alamat laman atau buka Tetapan app, benarkan Kamera, kemudian cuba lagi.' : e.name === 'NotReadableError' ? 'Kamera sedang digunakan oleh app lain. Tutup app itu, kemudian cuba lagi.' : 'Kamera langsung tidak dapat dibuka di sini.';
     E.innerHTML = `<p>${t}</p><button class="btn yel" data-a="native">${ic('phone')}Guna kamera telefon</button><button class="btn" data-a="retryCam">Cuba lagi</button>`; E.hidden = false;
@@ -123,10 +123,12 @@ function drawCam() {
   $('#plate').innerHTML = plateHTML(h); $('#plate').classList.toggle('auto', h.auto); $('#plate').classList.toggle('word', !h.no || houseName(h).length > 5);
   $('#laneChip').innerHTML = `<span>${esc(laneName(l))}</span>${ic('down')}`; $('#bSkip').disabled = ps.length > 0;
   // Barisan nombor: huruf di bawah nombor ialah gambar yang sudah ada (Depan, Sisi, Belakang, Plat, ? belum label).
-  const got = {}; for (const p of S.photos) if (!p.del) (got[p.hid] ||= new Set()).add(p.label ? p.label[0] : '?');
-  $('#hbar').innerHTML = hs.map(x => { const g = got[x.id]; return `<button data-a="goH" data-id="${x.id}" class="${x === h ? 'on' : ''}${x.auto ? ' auto' : ''}" aria-label="${esc(houseName(x))}, ${g ? n2(g.size, 'jenis gambar') : 'kosong'}"><b>${esc(x.no || 'R' + (hs.indexOf(x) + 1))}</b><span>${g ? ['D', 'S', 'B', 'P', '?'].filter(c => g.has(c)).join(' ') : x.skip || x.bskip ? 'langkau' : 'kosong'}</span></button>`; }).join('');
-  const hb = $('#hbar'), on = hb.querySelector('.on'); if (on) hb.scrollLeft = on.offsetLeft - (hb.clientWidth - on.offsetWidth) / 2;
-  $('#strip').innerHTML = ps.length ? ps.map(p => `<button class="th${p.id === S.sel ? ' on' : ''}" data-a="thumb" data-id="${p.id}" aria-label="Gambar ${esc(p.label || 'belum label')}"><img src="${thumbURL(p)}" alt=""><i class="${p.label ? '' : 'none'}">${p.label || '?'}</i></button>`).join('') : '<p>Gambar pertama terus ditanda Depan.</p>';
+  // Hanya butang yang berubah dilukis semula, supaya lorong panjang tidak menjadi lambat.
+  const got = labelsByHouse(), hb = $('#hbar'), same = hb.children.length === hs.length && hs.every((x, j) => hb.children[j].dataset.id === x.id);
+  const html = hs.map((x, j) => { const g = got.get(x.id); return `<button data-a="goH" data-id="${x.id}" class="${x === h ? 'on' : ''}${x.auto ? ' auto' : ''}" aria-label="${esc(x.no || 'Rumah ' + (j + 1))}, ${g ? n2(g.size, 'jenis gambar') : 'kosong'}"><b>${esc(x.no || 'R' + (j + 1))}</b><span>${g ? ['Depan', 'Sisi', 'Belakang', 'Plat', ''].filter(c => g.has(c)).map(c => c[0] || '?').join(' ') : x.skip || x.bskip ? 'langkau' : 'kosong'}</span></button>`; });
+  if (same) html.forEach((x, j) => { if (hb.children[j].src0 !== x) { hb.children[j].outerHTML = x; hb.children[j].src0 = x; } }); else { hb.innerHTML = html.join(''); html.forEach((x, j) => hb.children[j].src0 = x); }
+  const key = l.id + h.id + hs.length + innerWidth, on = hb.children[i]; if (on && hb.key !== key) { hb.key = key; hb.scrollLeft = on.offsetLeft - (hb.clientWidth - on.offsetWidth) / 2; }
+  $('#strip').innerHTML = ps.length ? ps.map(p => `<button class="th${p.id === S.sel ? ' on' : ''}" data-a="thumb" data-id="${p.id}" aria-label="Gambar ${esc(p.label || 'belum label')}"><img data-p="${p.id}" src="${thumbURL(p) || KOSONG}" alt=""><i class="${p.label ? '' : 'none'}">${p.label || '?'}</i></button>`).join('') : '<p>Gambar pertama terus ditanda Depan.</p>';
   $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('#labCap').textContent = !cur ? 'Label gambar' : last ? 'Tanda gambar terakhir' : 'Tanda gambar yang dipilih';
   $('#labels').innerHTML = LABELS.map(x => `<button data-a="label" data-l="${x}" ${cur ? '' : 'disabled'} class="${cur?.label === x ? 'on' : ''}" aria-pressed="${cur?.label === x}">${x}</button>`).join('');
@@ -134,15 +136,16 @@ function drawCam() {
   drawSaving(); saveP({ lid: S.lid, hid: S.hid, last: { ...P.last, [S.lid]: S.hid } });
 }
 const drawSaving = () => { const e = $('#saving'); e.hidden = !pending; e.textContent = `Menyimpan ${pending}`; };
+const KOSONG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const undoable = (txt, fn) => { undoStack.push({ txt, fn }); if (undoStack.length > 40) undoStack.shift(); };
 
 addEventListener('resize', () => { if (screenName === 'cam') $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
 let lastT = 0;
-function keep(canvas, hid, t = Date.now(), sm = smallOf(canvas), label = '') {
-  const p = { id: uid(), pid: S.proj.id, hid, label, t, w: canvas.width, h: canvas.height, del: 0 }, lid = house(hid).lid;
-  p.url = sm.toDataURL('image/jpeg', .7); S.photos.push(p); S.sel = p.id; pending++;
+function keep(src, hid, t = Date.now(), label = '') {
+  const p = { id: uid(), pid: S.proj.id, hid, label, t, w: src.w || src.width, h: src.h || src.height, del: 0 }, lid = house(hid).lid;
+  S.photos.push(p); S.sel = p.id; pending++;
   p.saving = (async () => {
-    try { const [full, th] = await Promise.all([toBlob(canvas), toBlob(sm, .75)]); canvas.width = 0; p.thumb = th; await addPhoto(p, full); await touch(lid); return true; }
+    try { const r = await encode(src, th => { p.thumb = th; document.querySelectorAll(`img[data-p="${p.id}"]`).forEach(i => i.src = thumbURL(p)); }); p.w = r.w; p.h = r.h; await addPhoto(p, r.full); await touch(lid); return true; }
     catch (e) { p.failed = true; S.photos = S.photos.filter(x => x !== p); fail(e, 'GAMBAR TIDAK DISIMPAN'); navigator.vibrate?.([200, 100, 200]); return false; }
     finally { pending--; if (screenName === 'cam') p.failed ? drawCam() : drawSaving(); }
   })();
@@ -153,9 +156,9 @@ const autoLabel = hid => photosOf(hid).some(p => p.label === 'Depan') ? '' : 'De
 let shots = 0;
 async function snap() {
   if (pending >= 5) return toast('Tunggu sekejap, gambar sedang disimpan');
-  const c = camFrame(); if (!c) return toast('Kamera belum sedia');
+  const c = grab(); if (!c) return toast('Kamera belum sedia');
   navigator.vibrate?.(25); const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-  const p = keep(c, S.hid, lastT = Math.max(Date.now(), lastT + 1), camFrame(320), autoLabel(S.hid));
+  const p = keep(c, S.hid, lastT = Math.max(Date.now(), lastT + 1), autoLabel(S.hid));
   undoable('Gambar dibuang ke tong sampah', () => trash([p])); drawCam();
   if (++shots % 10 === 1) { const s = await space(); if (s && s.shots < 150) toast(`Ruang hampir penuh. Tinggal lebih kurang ${s.shots} gambar.`, true); }
 }
@@ -238,7 +241,7 @@ async function importFiles(files, own, nat) {
   for (const g of groups) {
     if (halt()) break;
     if (i++) hid = (await newHouse(lid0)).id; else if (groups.length > 1 && photosOf(hid).length) hid = (await newHouse(lid0)).id;
-    for (const x of g) { if (halt()) break; try { const c = await fileCanvas(x.f); if (!same()) break; const p = keep(c, hid, x.t || Date.now(), undefined, nat ? autoLabel(hid) : ''); (await p.saving) ? ok++ : bad++; if (own) undoable('Gambar dibuang ke tong sampah', () => trash([p])); } catch { bad++; } bar?.tick(); }
+    for (const x of g) { if (halt()) break; try { const c = await fileCanvas(x.f); if (!same()) break; const p = keep(c, hid, x.t || Date.now(), nat ? autoLabel(hid) : ''); (await p.saving) ? ok++ : bad++; if (own) undoable('Gambar dibuang ke tong sampah', () => trash([p])); } catch { bad++; } bar?.tick(); }
   }
   const cut = files.length - ok - bad; bar?.end(); if (same() && S.lid === lid0 && house(hid)) S.hid = hid; if (screenName === 'cam') drawCam();
   if (cut) toast(`Import berhenti. ${ok} gambar masuk, ${cut} belum.`, true); else if (bad) toast(`${bad} gambar tidak dapat dibaca. ${ok} berjaya.`, true); else if (files.length > 1) toast(`${ok} gambar dimasukkan`);
@@ -379,7 +382,7 @@ const A = {
   up, semak: () => { pick = null; go('semak'); }, semakCam: () => { semakLid = S.lid; pick = null; go('semak'); },
   newProj: async () => { const f = await form('Projek baru', [{ k: 'n', l: 'Nama projek', ph: 'Cth: Taman Melawati Fasa 2', v: '', need: 1 }, { k: 'c', l: 'Lokasi (tidak wajib)', ph: 'Cth: Melaka Tengah', v: '' }], 'Cipta'); if (!f?.n) return; const p = { id: uid(), name: f.n, loc: f.c, created: Date.now() }; await put('projects', p); navigator.storage?.persist?.().catch(() => {}); await openProj(p.id); },
   openProj: d => openProj(d.id), restore: () => $('#fRes').click(),
-  settings: async () => { const sp = await space(), f = await form('Tetapan', [{ k: 's', l: 'Nama staff', ph: 'Cth: Ali', v: P.staff || '', h: `Nama ini ditulis pada fail eksport supaya fail setiap staff tidak bertindih.${sp ? ` Ruang dianggarkan cukup untuk ${sp.shots.toLocaleString('ms-MY')} gambar lagi.` : ''}` }]); if (f) saveP({ staff: f.s }); },
+  settings: async () => { const sp = await space(), f = await form('Tetapan', [{ k: 's', l: 'Nama staff', ph: 'Cth: Ali', v: P.staff || '', h: `Nama ini ditulis pada fail eksport supaya fail setiap staff tidak bertindih.${sp ? ` Ruang dianggarkan cukup untuk ${sp.shots.toLocaleString('ms-MY')} gambar lagi.` : ''}` }, { k: 'c', l: 'Kamera', v: P.kam || '', opt: [['', 'Auto, ikut kemampuan telefon'], ['tajam', 'Tajam, 2560 x 1920'], ['laju', 'Laju, 1280 x 960']], h: K.fps ? `Kali terakhir: ${SAIZ[tahap()].join(' x ')}, ${Math.round(K.fps)} bingkai sesaat.` : 'Pilih Laju jika preview masih tersekat.' }]); if (f) { if (f.c !== (P.kam || '')) { K.cukup = false; P.kamT = 0; } saveP({ staff: f.s, kam: f.c }); } },
   install: async () => { const b = bip; bip = null; await b?.prompt(); draw(); },
   projMenu: async () => {
     const v = await sheet(`<h2>${esc(S.proj.name)}</h2><button class="btn wide" data-v="ren">Tukar nama projek</button><button class="btn wide" data-v="bin">Tong sampah</button><button class="btn wide plain redt" data-v="del">Padam projek</button>`);

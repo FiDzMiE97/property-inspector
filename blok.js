@@ -5,8 +5,10 @@ const blok = () => { const b = S.proj?.blok; return b && lane(b.a) && lane(b.b) 
 const inBlok = () => { const b = blok(); return b && (S.lid === b.a || S.lid === b.b) ? b : null; };
 const inLorong = () => { const b = inBlok(); return b && b.p === 1 && !S.free ? b : null; };
 const saveBlok = b => { S.proj.blok = b; return put('projects', S.proj); };
-const has = (h, l) => S.photos.some(p => p.hid === h.id && !p.del && p.label === l);
-const live = h => S.photos.some(p => p.hid === h.id && !p.del);
+// Semasa melukis skrin, label setiap rumah dikira sekali sahaja (idx) dan bukan diimbas semula bagi setiap rumah.
+let idx = null;
+const has = (h, l) => idx ? !!idx.get(h.id)?.has(l) : S.photos.some(p => p.hid === h.id && !p.del && p.label === l);
+const live = h => idx ? idx.has(h.id) : S.photos.some(p => p.hid === h.id && !p.del);
 const walkA = b => housesOf(b.a).filter(h => live(h) || h.skip); // rumah Barisan 1 ikut turutan depan
 const curA = b => walkA(b).filter(h => !h.bskip && !has(h, 'Belakang')).at(-1) || null;
 const doneB = b => housesOf(b.b).filter(h => live(h) || h.bskip);
@@ -20,10 +22,10 @@ function takeB(b) {
 let extra = { a: null, b: null }, natK = null, lastB = { a: null, b: null };
 const nameA = h => h ? (h.no ? 'No ' : '') + houseName(h) : 'Siap', nameB = n => 'Rumah ' + n;
 
-function blokTake(k, canvas, sm) {
+function blokTake(k, src) {
   const b = inLorong(); if (!b) return; const more = extra[k] && house(extra[k]);
   const h = more || (k === 'a' ? curA(b) : takeB(b)); if (!h) return;
-  const n = doneB(b).length + (k === 'b' && !more ? 1 : 0), p = keep(canvas, h.id, lastT = Math.max(Date.now(), lastT + 1), sm, 'Belakang');
+  const n = doneB(b).length + (k === 'b' && !more ? 1 : 0), p = keep(src, h.id, lastT = Math.max(Date.now(), lastT + 1), 'Belakang');
   extra[k] = null; lastB[k] = p.id; const nm = k === 'a' ? (h.no ? 'No ' : '') + houseName(h) : more ? 'rumah tadi' : nameB(n);
   undoable('Gambar dibuang ke tong sampah', () => trash([p])); drawCam(); toast(`Belakang ${nm} disimpan`);
 }
@@ -32,13 +34,13 @@ async function blokSnap(k) {
   if (k === 'a' && !extra.a && !curA(b)) return toast('Barisan 1 sudah siap. Jika masih ada rumah, semak bilangan gambar depan.');
   if (pending >= 5) return toast('Tunggu sekejap, gambar sedang disimpan');
   if (!$('#cerr').hidden) { natK = k; return $('#fNat').click(); } // kamera langsung gagal: guna kamera telefon
-  const c = camFrame(); if (!c) return toast('Kamera belum sedia');
+  const c = grab(); if (!c) return toast('Kamera belum sedia');
   navigator.vibrate?.(25); const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-  blokTake(k, c, camFrame(320));
+  blokTake(k, c);
 }
 async function blokNative(file) {
   const k = natK; natK = null; if (!file) return;
-  try { const c = await fileCanvas(file); blokTake(k, c, smallOf(c)); } catch (e) { fail(e, 'Gambar tidak dapat dibaca'); }
+  try { const c = await fileCanvas(file); blokTake(k, c); } catch (e) { fail(e, 'Gambar tidak dapat dibaca'); }
 }
 async function blokSkip(k) {
   const b = inLorong(), h = b && (k === 'a' ? curA(b) : takeB(b)); if (!h) return;
@@ -121,16 +123,18 @@ async function blokBig() {
 }
 
 /* ---------- skrin kamera ---------- */
-function drawBlok() {
-  const b = inBlok(), bar = $('#steps'), m = $('#bmini'), lor = inLorong(); bar.hidden = m.hidden = !b; cam.classList.toggle('lorong', !!lor); if (!b) return;
-  bar.innerHTML = ['Depan B1', 'Belakang', 'Depan B2', 'Siap'].map((t, i) => `<button data-a="blokStep" data-i="${i}" class="${i === b.p ? 'on' : i < b.p ? 'ok' : i === b.p + 1 ? 'nx' : ''}">${t}</button>`).join('');
-  m.innerHTML = P.peta === false ? 'Peta' : blokMap('mini'); m.classList.toggle('chip', P.peta === false);
+function drawBlok() { idx = labelsByHouse(); try { drawBlok2(); } finally { idx = null; } }
+const setHTML = (e, h) => { if (e.src0 !== h) { e.src0 = h; e.innerHTML = h; } }; // tidak menyentuh skrin jika tiada perubahan
+function drawBlok2() {
+  const b = inBlok(), bar = $('#steps'), m = $('#bmini'), lor = inLorong(); bar.hidden = m.hidden = !b; cam.classList.toggle('lorong', !!lor); cam.classList.toggle('blk', !!b); if (!b) return;
+  setHTML(bar, ['Depan B1', 'Belakang', 'Depan B2', 'Siap'].map((t, i) => `<button data-a="blokStep" data-i="${i}" class="${i === b.p ? 'on' : i < b.p ? 'ok' : i === b.p + 1 ? 'nx' : ''}">${t}</button>`).join(''));
+  setHTML(m, P.peta === false ? 'Peta' : blokMap('mini')); m.classList.toggle('chip', P.peta === false);
   if (!lor) return;
   const c = curA(b), n = doneB(b).length + 1, ex = k => extra[k] && house(extra[k]);
   const side = k => { const p = S.photos.find(x => x.id === lastB[k] && !x.del), x = ex(k), left = (k === 'a') === b.kiri, f = k === 'a' && c && photosOf(c.id).find(q => q.label === 'Depan');
-    const t = f && !x ? `<button class="th" data-a="thumbBig" data-id="${f.id}" aria-label="Gambar depan rumah ini"><img src="${thumbURL(f)}" alt=""><i>Depan</i></button>` : '';
+    const t = f && !x ? `<button class="th" data-a="thumbBig" data-id="${f.id}" aria-label="Gambar depan rumah ini"><img data-p="${f.id}" src="${thumbURL(f) || KOSONG}" alt=""><i>Depan</i></button>` : '';
     return { left, html: `<div class="bs${left ? '' : ' r'}">${t}<div><b>${esc(x ? 'Tambah' : k === 'a' ? nameA(c) : nameB(n))}</b><span>${left ? 'Kiri' : 'Kanan'}, ${esc(laneName(lane(b[k])))}</span></div></div>`,
-      more: `<button class="more${x ? ' on' : ''}" data-a="blokMore" data-k="${k}" ${p ? '' : 'disabled'}>${p ? `<img src="${thumbURL(p)}" alt="">` : ''}<span>${x ? 'Batal tambah' : '+ Rumah tadi'}</span></button>`,
+      more: `<button class="more${x ? ' on' : ''}" data-a="blokMore" data-k="${k}" ${p ? '' : 'disabled'}>${p ? `<img data-p="${p.id}" src="${thumbURL(p) || KOSONG}" alt="">` : ''}<span>${x ? 'Batal tambah' : '+ Rumah tadi'}</span></button>`,
       btn: `<button class="shutter" data-a="blokSnap" data-k="${k}" ${k === 'a' && !c && !x ? 'disabled' : ''} aria-label="Snap belakang ${left ? 'kiri' : 'kanan'}"><i></i></button>`, sk: `<button class="side" data-a="blokSkip" data-k="${k}" ${k === 'a' && !c ? 'disabled' : ''}>Langkau</button>` }; };
   const [L, R] = b.kiri ? [side('a'), side('b')] : [side('b'), side('a')];
   $('#bctl').innerHTML = `<div class="b1">${L.html}${R.html}</div><div class="b2">${L.sk}${L.btn}${R.btn}${R.sk}</div><div class="b3">${L.more}<button class="side" data-a="undo" ${undoStack.length ? '' : 'disabled'}>${ic('undo')}Undo</button>${R.more}</div>`;
