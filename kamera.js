@@ -5,7 +5,8 @@ const MAXPX = 3000;
 // Strim besar membuat preview tersekat bila telefon digerakkan. Auto bermula pada 1920 x 1440 dengan 30 bingkai sesaat,
 // mengukur kelajuan sebenar, dan turun satu tahap jika masih lambat. Tahap yang sesuai diingat dalam telefon.
 const SAIZ = [[2560, 1920], [1920, 1440], [1600, 1200], [1280, 960]], LANCAR = 18;
-const tahap = () => P.kam === 'tajam' ? 0 : P.kam === 'laju' ? 3 : P.kamT || 1;
+const RENDAH = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4; // telefon RAM kecil mula pada saiz lebih ringan
+const tahap = () => P.kam === 'tajam' ? 0 : P.kam === 'laju' ? 3 : P.kamT || (RENDAH ? 2 : 1);
 function kiraFps(ms = 2000) {
   const v = document.getElementById('vid'); if (!v.requestVideoFrameCallback) return Promise.resolve(0);
   return new Promise(ok => { let a = null, z = null, on = true; const f = (t, m) => { if (!on) return; a ||= [t, m.presentedFrames]; z = [t, m.presentedFrames]; v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f);
@@ -27,7 +28,7 @@ async function camSemula() {
   try { await camStart(); drawZoom(); return true; } catch { camOpen(); return false; }
 }
 function camStart() {
-  K.want = true;
+  K.want = true; addEventListener('devicemotion', gerak);
   return K.starting ||= (async () => {
     const v = document.getElementById('vid');
     if (K.track?.readyState === 'live') return;
@@ -43,7 +44,7 @@ function camStart() {
   })().finally(() => K.starting = null);
 }
 function camStop() {
-  K.want = false; laras++; K.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
+  K.want = false; laras++; removeEventListener('devicemotion', gerak); K.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
   K.stream = K.track = null; document.getElementById('vid').srcObject = null;
 }
 function zoomSteps() {
@@ -72,14 +73,17 @@ function camPinch(el, onzoom) {
 }
 async function camTorch() { try { await K.track.applyConstraints({ advanced: [{ torch: !K.torch }] }); K.torch = !K.torch; } catch {} }
 
-addEventListener('devicemotion', e => {
+// Sensor gerakan hanya dibaca semasa kamera terbuka, dan paling kerap 5 kali sesaat.
+let gerakT = 0;
+function gerak(e) {
+  if (e.timeStamp - gerakT < 200) return; gerakT = e.timeStamp;
   const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
   const upright = (screen.orientation?.angle || 0) === 0; let t = K.tilt;
   if (!upright) t = 0;
   else if (Math.abs(g.x) > 7 && Math.abs(g.y) < 4) t = g.x > 0 ? -90 : 90;
   else if (Math.abs(g.y) > 6) t = 0;
   if (t !== K.tilt) { K.tilt = t; document.getElementById('tilt').hidden = !t; }
-});
+}
 
 function drawTo(src, sw, sh, crop, rot, max) {
   const cw = sw / crop, ch = sh / crop, k = Math.min(1, max / Math.max(cw, ch)), w = Math.round(cw * k), h = Math.round(ch * k);

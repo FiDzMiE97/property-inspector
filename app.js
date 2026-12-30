@@ -11,7 +11,11 @@ const n2 = (n, w) => `${n} ${w}`;
 
 /* ---------- keadaan skrin ---------- */
 let P = {}; try { P = JSON.parse(localStorage.getItem('pinspect' + UJI) || '{}'); } catch {}
-const saveP = o => { Object.assign(P, o); try { localStorage.setItem('pinspect' + UJI, JSON.stringify(P)); } catch {} };
+// Ditulis sekali selepas tangan berhenti menekan, dan serta-merta bila app disorok atau ditutup.
+let saveT = 0;
+const tulisP = () => { clearTimeout(saveT); saveT = 0; try { localStorage.setItem('pinspect' + UJI, JSON.stringify(P)); } catch {} };
+const saveP = o => { Object.assign(P, o); if (!saveT) saveT = setTimeout(tulisP, 400); };
+addEventListener('pagehide', () => saveT && tulisP()); document.addEventListener('visibilitychange', () => document.hidden && saveT && tulisP());
 let screenName = 'home', guard = false, undoStack = [], pending = 0, pick = null, onlyBare = false, semakLid = null, camFrom = 'proj', newVer = false, verTxt = '', bip = null;
 
 function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); try { if (e.matches(':popover-open')) e.hidePopover(); e.showPopover(); } catch {} clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', bad ? 6000 : 2600); }
@@ -445,10 +449,11 @@ if ('serviceWorker' in navigator) {
     if (pending) toast('Menunggu gambar siap disimpan'); await Promise.allSettled(S.photos.map(p => p.saving)); // jangan muat semula sebelum gambar selamat
     toast('Mengemas kini'); await pasangVersi();
   };
-  addEventListener('load',()=>setTimeout(()=>{ mula(); semakVersi() },2500));
+  const senyap=()=>{ if (screenName!=='cam') semakVersi() }; // semakan muat turun semua fail, jadi tidak dibuat semasa kamera digunakan
+  addEventListener('load',()=>setTimeout(()=>{ mula(); senyap() },2500));
   navigator.serviceWorker.addEventListener('controllerchange',mula);
-  document.addEventListener('visibilitychange',()=>{ if (!document.hidden&&Date.now()-akhir>300000) semakVersi() }); // app dibuka semula dari latar belakang
-  addEventListener('online',()=>semakVersi()); setInterval(()=>{ if (!document.hidden&&Date.now()-akhir>1200000) semakVersi() },60000); // app yang dibiarkan terbuka
+  document.addEventListener('visibilitychange',()=>{ if (!document.hidden&&Date.now()-akhir>300000) senyap() }); // app dibuka semula dari latar belakang
+  addEventListener('online',senyap); setInterval(()=>{ if (!document.hidden&&Date.now()-akhir>1200000) senyap() },60000); // app yang dibiarkan terbuka
   addEventListener('load', () => setTimeout(() => { try { if (sessionStorage.barudikemas) { delete sessionStorage.barudikemas; toast('Inspector sudah dikemas kini'); } } catch {} }, 600));
 }
 addEventListener('contextmenu', e => { if (e.target.closest('img,button,video')) e.preventDefault(); });
