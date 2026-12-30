@@ -151,3 +151,4 @@ progress{width:100%;height:16px;accent-color:var(--pri)}input[type=range]{width:
 @media(max-height:690px) and (orientation:portrait){#bctl .b2.s2{grid-template-columns:1fr 78px 1fr}}@media(orientation:landscape) and (max-height:600px){#bctl .b2.s2{grid-template-columns:1fr 68px 1fr}.besar{grid-template-columns:1fr 100px 1fr;gap:6px}#cam .besar .shutter{width:100px;height:100px}#cam .besar .shutter i{width:86px;height:86px;font-size:13px}}
 #bBel{background:var(--tint);color:#0f4aa3}
 .miring .bs b{font-size:14px}.miring .bs span{font-size:11px}
+.pilih{border:2px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:6px;font-size:15px;min-height:150px;align-content:start}.pilih img,.pilih em{height:110px;width:100%;object-fit:cover;border-radius:8px;display:grid;place-items:center;background:var(--field);font-style:normal;color:var(--mid)}.pilih.on{border-color:var(--pri);background:var(--tint)}

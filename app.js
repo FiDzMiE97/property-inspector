@@ -77,7 +77,7 @@ async function drawHome() {
 function drawProj() {
   const p = S.proj, n = S.photos.filter(x => !x.del).length, bin = S.photos.filter(x => x.del).length;
   page.innerHTML = `<header class="top"><button class="ib" data-a="up" aria-label="Kembali">${ic('back')}</button><h1>${esc(p.name)}${p.loc ? `<small>${esc(p.loc)}</small>` : ''}</h1><button class="ib" data-a="projMenu" aria-label="Menu projek">${ic('more')}</button></header>
-  ${blok() ? `<div class="note"><span>Pusing blok, langkah ${blok().p + 1} dari 3<br>${esc(laneName(lane(blok().a)))} dan ${esc(laneName(lane(blok().b)))}</span><button class="btn small pri" data-a="blokGo">Sambung</button></div>` : ''}
+  ${blok() ? `<div class="note"><span>Pusing blok${blok().dulu ? ', mula dari belakang' : `, langkah ${blok().p + 1} dari 3`}<br>${esc(laneName(lane(blok().a)))} dan ${esc(laneName(lane(blok().b)))}</span><button class="btn small pri" data-a="blokGo">Sambung</button></div>` : ''}
   ${S.lanes.length ? `<ul class="list">${S.lanes.map(l => { const ps = lanePhotos(l.id); return `<li class="lrow"><button class="item" data-a="shootLane" data-id="${l.id}"><b>${esc(laneName(l))}</b><span>${n2(filled(l.id).length, 'rumah')}, ${n2(ps.length, 'gambar')}</span>${unsaved(l) ? '<em>Belum dieksport</em>' : ps.length ? '<em class="ok">Sudah dieksport</em>' : ''}</button><button class="ib cam" data-a="shootLane" data-id="${l.id}" aria-label="Snap di ${esc(laneName(l))}">${ic('cam')}</button><button class="ib" data-a="laneMenu" data-id="${l.id}" aria-label="Menu ${esc(laneName(l))}">${ic('more')}</button></li>`; }).join('')}</ul>`
     : `<div class="empty"><h2>Belum ada lorong</h2><p>Tulis nama lorong sebelum turun ke tapak, atau terus snap dan isi nama kemudian.</p></div>`}
   <div class="pad"><button class="btn wide" data-a="addLanes">${ic('plus')}Tambah lorong</button>${blok() ? '' : `<button class="btn wide" data-a="blokStart">${ic('turn')}Pusing blok, untuk taman besar</button>`}${bin ? `<button class="btn wide plain" data-a="bin">Tong sampah (${bin})</button>` : ''}</div>
@@ -120,7 +120,7 @@ camPinch($('#vf'), zoomed);
 const setBig = () => { const on = P.big !== false; cam.classList.toggle('large', on); $('#bBig').innerHTML = ic(on ? 'less' : 'full'); $('#bBig').setAttribute('aria-label', on ? 'Tunjuk semua kawalan' : 'Besarkan kamera'); };
 const plateHTML = h => `<span class="pu">${esc(houseName(h))}</span>`;
 function drawCam() {
-  const l = lane(S.lid), h = house(S.hid); if (!l || !h) return; setBig(); drawBlok();
+  const l = lane(S.lid); if (l && !house(S.hid)) S.hid = housesOf(l.id)[0]?.id; const h = house(S.hid); if (!l || !h) return; setBig(); drawBlok();
   const hs = housesOf(l.id), i = hs.indexOf(h), ps = photosOf(h.id);
   if (!ps.some(p => p.id === S.sel)) S.sel = ps.at(-1)?.id || null;
   const cur = ps.find(p => p.id === S.sel), last = cur && cur === ps.at(-1);
@@ -133,11 +133,11 @@ function drawCam() {
   const html = hs.map((x, j) => { const g = got.get(x.id); return `<button data-a="goH" data-id="${x.id}" class="${x === h ? 'on' : ''}${x.auto ? ' auto' : ''}" aria-label="${esc(x.no || 'Rumah ' + (j + 1))}, ${g ? n2(g.n, 'gambar') : 'kosong'}"><span class="pu"><b>${esc(x.no || j + 1)}</b><small>${g ? n2(g.n, 'gbr') : 'kosong'}</small></span></button>`; });
   if (same) html.forEach((x, j) => { if (hb.children[j].src0 !== x) { hb.children[j].outerHTML = x; hb.children[j].src0 = x; } }); else { hb.innerHTML = html.join(''); html.forEach((x, j) => hb.children[j].src0 = x); }
   const key = l.id + h.id + hs.length + innerWidth, on = hb.children[i]; if (on && hb.key !== key) { hb.key = key; hb.scrollLeft = on.offsetLeft - (hb.clientWidth - on.offsetWidth) / 2; }
-  $('#strip').innerHTML = ps.length ? ps.map(p => `<button class="th${p.id === S.sel ? ' on' : ''}" data-a="thumb" data-id="${p.id}" aria-label="Gambar ${esc(p.label || 'belum label')}"><img data-p="${p.id}" src="${thumbURL(p) || KOSONG}" alt="">${p.label ? `<i>${p.label}</i>` : ''}</button>`).join('') : '<p>Snap, kemudian Next. Label tidak wajib.</p>';
+  $('#strip').innerHTML = ps.length ? ps.map(p => `<button class="th${p.id === S.sel ? ' on' : ''}" data-a="thumb" data-id="${p.id}" aria-label="Gambar ${esc(p.label || 'belum label')}"><img data-p="${p.id}" src="${thumbURL(p) || KOSONG}" alt="">${p.label ? `<i>${p.label}</i>` : ''}</button>`).join('') : '';
   $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('#labCap').textContent = !cur ? 'Label gambar' : last ? 'Tanda gambar terakhir' : 'Tanda gambar yang dipilih';
   $('#labels').innerHTML = LABELS.map(x => `<button data-a="label" data-l="${x}" ${cur ? '' : 'disabled'} class="${cur?.label === x ? 'on' : ''}" aria-pressed="${cur?.label === x}"><span class="pu">${x}</span></button>`).join('');
-  const bk = inBlok()?.p === 2 && !S.free ? inBlok() : null; $('#bUndo').disabled = !undoStack.length; $('#bNext').innerHTML = `<span class="pu"><b>Next</b>${esc((nb => nb ? houseName(nb) : bk ? 'Rumah baru' : 'Rumah ' + (hs.length + 1))(bk ? berikutB(bk) : hs[i + 1]))}</span>`; $('#bNext').classList.toggle('hot', ps.length > 0);
+  const bk = depanSesi(); $('#bUndo').disabled = !undoStack.length; $('#bNext').innerHTML = `<span class="pu"><b>Next</b>${esc((nb => nb ? houseName(nb) : bk ? 'Rumah baru' : 'Rumah ' + (hs.length + 1))(bk ? berikutB(bk) : hs[i + 1]))}</span>`; $('#bNext').classList.toggle('hot', ps.some(p => !bk || sisi(p) === 'A'));
   drawSaving(); saveP({ lid: S.lid, hid: S.hid, last: { ...P.last, [S.lid]: S.hid } });
 }
 const drawSaving = () => { const e = $('#saving'); e.hidden = !pending; e.textContent = `Menyimpan ${pending}`; };
@@ -156,14 +156,15 @@ function keep(src, hid, t = Date.now(), m = '') {
   })();
   return p;
 }
-const sisiKini = () => { const b = inBlok(); return !b || S.free ? '' : b.p === 1 ? 'B' : 'A'; };
+const sisiKini = () => { const b = inBlok() || inSolo(); return !b || S.free ? '' : b.p === 1 ? 'B' : 'A'; };
 let shots = 0;
 let snapT = 0;
 async function snap() {
   if (performance.now() - snapT < 700) return; // tekan bertubi-tubi dikira satu
   if (pending >= 5) return toast('Tunggu sekejap, gambar sedang disimpan');
   const c = grab(); if (!c) return toast('Kamera belum sedia'); snapT = performance.now();
-  const tanya = photosOf(S.hid).length > 0 && curiga(S.hid); langkahSifar();
+  const tanya = photosOf(S.hid).some(p => !depanSesi() || sisi(p) === 'A') && curiga(S.hid); // gambar belakang yang sudah ada tidak dikira
+  langkahSifar();
   navigator.vibrate?.(25); const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
   const p = keep(c, S.hid, lastT = Math.max(Date.now(), lastT + 1), sisiKini());
   undoable('Gambar dibuang ke tong sampah', () => trash([p])); drawCam();
@@ -188,7 +189,7 @@ async function tanyaRumah(p, nama) {
 }
 // Pindah ke rumah berikutnya serta-merta, sebelum storan siap, supaya snap yang laju tidak masuk rumah lama.
 function maju() {
-  if (inBlok()?.p === 2 && !S.free) { S.sel = null; langkahSifar(); return majuDepan(inBlok()); }
+  const d = depanSesi(); if (d) { S.sel = null; langkahSifar(); return majuDepan(d); }
   const hs = housesOf(S.lid), i = hs.findIndex(h => h.id === S.hid); S.sel = null; langkahSifar();
   if (i < hs.length - 1) { S.hid = hs[i + 1].id; return null; }
   const w = newHouse(S.lid), h = S.houses.at(-1); S.hid = h.id; w.catch(e => fail(e)); return h;
@@ -201,8 +202,8 @@ async function rumahBaru(p) {
 let nextT = 0;
 async function nextH() {
   if (performance.now() - nextT < 400) return; nextT = performance.now();
-  const was = S.hid, lid = S.lid, b = inBlok(), h = maju(); navigator.vibrate?.(15); drawCam();
-  if (h) { undoable('Kembali ke rumah sebelum', async () => { if (!S.photos.some(p => p.hid === h.id)) await removeHouses([h.id]); S.lid = house(was)?.lid || lid; S.hid = was; }); if (b?.p === 2 && !b.gap) toast(`Lebih daripada ${housesOf(lid).length - 1} rumah di lorong belakang. Jika sudah habis, tekan Siap.`); }
+  const was = S.hid, lid = S.lid, b = depanSesi(), h = maju(); navigator.vibrate?.(15); drawCam();
+  if (h) { undoable('Kembali ke rumah sebelum', async () => { if (!S.photos.some(p => p.hid === h.id)) await removeHouses([h.id]); S.lid = house(was)?.lid || lid; S.hid = was; }); if (b && !b.gap) toast(`Lebih daripada ${housesOf(lid).length - 1} rumah di lorong belakang. Jika sudah habis, tekan Siap.`); }
 }
 async function trash(list, on = 1) { list.forEach(p => p.del = on ? Date.now() : 0); await putPhotos(list); for (const l of new Set(list.map(p => house(p.hid)?.lid))) await touch(l); }
 const touchOf = async (list, more = []) => { for (const x of new Set([...list.map(p => house(p.hid)?.lid), ...more])) await touch(x); };
