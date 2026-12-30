@@ -78,6 +78,7 @@ function drawProj() {
   const p = S.proj, n = S.photos.filter(x => !x.del).length, bin = S.photos.filter(x => x.del).length;
   page.innerHTML = `<header class="top"><button class="ib" data-a="up" aria-label="Kembali">${ic('back')}</button><h1>${esc(p.name)}${p.loc ? `<small>${esc(p.loc)}</small>` : ''}</h1><button class="ib" data-a="projMenu" aria-label="Menu projek">${ic('more')}</button></header>
   ${blok() ? `<div class="note"><span>Pusing blok${blok().dulu ? ', mula dari belakang' : `, langkah ${blok().p + 1} dari 3`}<br>${esc(laneName(lane(blok().a)))} dan ${esc(laneName(lane(blok().b)))}</span><button class="btn small pri" data-a="blokGo">Sambung</button></div>` : ''}
+  <div class="had"><b id="hadT">Bila tanya “rumah baru?”</b><div class="seg tiga" role="group" aria-labelledby="hadT">${Object.entries(TANYA).map(([k, v]) => `<button data-a="tanya" data-k="${k}" aria-pressed="${v === hadTanya()}" class="${v === hadTanya() ? 'on' : ''}">${v[0]}</button>`).join('')}</div><p>${(([, l, t, u, x]) => `Selepas ${l} langkah atau ${t} saat dari gambar terakhir. Jika telefon tak kesan langkah, ${u} saat. ${x}`)(hadTanya())}</p></div>
   ${S.lanes.length ? `<ul class="list">${S.lanes.map(l => { const ps = lanePhotos(l.id); return `<li class="lrow"><button class="item" data-a="shootLane" data-id="${l.id}"><b>${esc(laneName(l))}</b><span>${n2(filled(l.id).length, 'rumah')}, ${n2(ps.length, 'gambar')}</span>${unsaved(l) ? '<em>Belum dieksport</em>' : ps.length ? '<em class="ok">Sudah dieksport</em>' : ''}</button><button class="ib cam" data-a="shootLane" data-id="${l.id}" aria-label="Snap di ${esc(laneName(l))}">${ic('cam')}</button><button class="ib" data-a="laneMenu" data-id="${l.id}" aria-label="Menu ${esc(laneName(l))}">${ic('more')}</button></li>`; }).join('')}</ul>`
     : `<div class="empty"><h2>Belum ada lorong</h2><p>Tulis nama lorong sebelum turun ke tapak, atau terus snap dan isi nama kemudian.</p></div>`}
   <div class="pad"><button class="btn wide" data-a="addLanes">${ic('plus')}Tambah lorong</button>${blok() ? '' : `<button class="btn wide" data-a="blokStart">${ic('turn')}Pusing blok, untuk taman besar</button>`}${bin ? `<button class="btn wide plain" data-a="bin">Tong sampah (${bin})</button>` : ''}</div>
@@ -176,7 +177,10 @@ async function snap() {
 // Selepas dijawab "Masih", had untuk rumah itu dinaikkan supaya tidak bertanya berulang kali.
 const masih = {}; let akhirT = 0;
 const langkahSifar = () => { akhirT = Date.now(); K.langkah = 0; };
-function curiga(hid) { const g = Date.now() - akhirT, f = 1 + 1.5 * (masih[hid] || 0); return g > 2500 && (K.sensor ? K.langkah >= 6 * f || g > 25000 * f : g > 8000 * f); }
+// Had soalan dipilih bagi setiap projek (proj.tanya): langkah, saat, dan saat jika telefon tidak dapat mengesan langkah.
+const TANYA = { cepat: ['Cepat', 4, 15, 5, 'Sesuai untuk teres rapat.'], '': ['Biasa', 6, 25, 8, 'Sesuai untuk kebanyakan taman.'], lambat: ['Lambat', 15, 60, 20, 'Sesuai untuk banglo dan kampung.'] };
+const hadTanya = () => TANYA[S.proj?.tanya || ''] || TANYA[''];
+function curiga(hid) { const g = Date.now() - akhirT, f = 1 + 1.5 * (masih[hid] || 0), [, l, t, u] = hadTanya(); return g > 2500 && (K.sensor ? K.langkah >= l * f || g > t * 1000 * f : g > u * 1000 * f); }
 async function tanyaRumah(p, nama) {
   const lama = photosOf(p.hid).filter(x => x !== p && sisi(x) === sisi(p)).at(-1), img = x => `<img data-p="${x.id}" src="${thumbURL(x) || KOSONG}" alt="">`;
   for (;;) {
@@ -414,6 +418,7 @@ const A = {
   openProj: d => openProj(d.id), restore: () => $('#fRes').click(),
   settings: async () => { const sp = await space(), f = await form('Tetapan', [{ k: 's', l: 'Nama staff', ph: 'Cth: Ali', v: P.staff || '', h: `Nama ini ditulis pada fail eksport supaya fail setiap staff tidak bertindih.${sp ? ` Ruang dianggarkan cukup untuk ${sp.shots.toLocaleString('ms-MY')} gambar lagi.` : ''}` }, { k: 'c', l: 'Kamera', v: P.kam || '', opt: [['', 'Auto, ikut kemampuan telefon'], ['tajam', 'Tajam, 2560 x 1920'], ['laju', 'Laju, 1280 x 960']], h: K.fps ? `Kali terakhir: ${SAIZ[tahap()].join(' x ')}, ${Math.round(K.fps)} bingkai sesaat.` : 'Pilih Laju jika preview masih tersekat.' }]); if (f) { if (f.c !== (P.kam || '')) { K.cukup = false; P.kamT = 0; } saveP({ staff: f.s, kam: f.c }); } },
   install: async () => { const b = bip; bip = null; await b?.prompt(); draw(); },
+  tanya: async d => { S.proj.tanya = d.k; const y = scrollY; drawProj(); scrollTo(0, y); await put('projects', S.proj); },
   projMenu: async () => {
     const v = await sheet(`<h2>${esc(S.proj.name)}</h2><button class="btn wide" data-v="ren">Tukar nama projek</button><button class="btn wide" data-v="bin">Tong sampah</button><button class="btn wide plain redt" data-v="del">Padam projek</button>`);
     if (v === 'ren') { const f = await form('Projek', [{ k: 'n', l: 'Nama projek', v: S.proj.name, ph: '', need: 1 }, { k: 'c', l: 'Lokasi', v: S.proj.loc, ph: '' }]); if (f?.n) { S.proj.name = f.n; S.proj.loc = f.c; await put('projects', S.proj); draw(); } }

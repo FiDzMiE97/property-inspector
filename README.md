@@ -9,7 +9,7 @@ Buka alamat app dalam Chrome dan tekan **Pasang**. Selepas itu app boleh dibuka 
 Pilihan untuk taman besar: depan Barisan 1, lorong belakang sekali jalan, kemudian depan Barisan 2. Kodnya dalam `blok.js`. Cara biasa kekal sebagai asal.
 
 ## Snap dan Next
-Snap mengambil gambar rumah semasa, Next pindah ke rumah sebelah. Jika staff berjalan dan snap tanpa menekan Next, app bertanya sama ada gambar itu rumah baru. Had soalan itu ada dalam fungsi `curiga` di `app.js`.
+Snap mengambil gambar rumah semasa, Next pindah ke rumah sebelah. Jika staff berjalan dan snap tanpa menekan Next, app bertanya sama ada gambar itu rumah baru. Had soalan itu dipilih di skrin projek (Cepat, Biasa, Lambat) dan disimpan ikut projek. Nilainya ada dalam `TANYA` di `app.js`.
 
 ## Belakang
 Mod biasa dan Pusing blok: satu gambar setiap sisi, kemudian app next sendiri. Rumah yang tertinggal kekal sebagai kotak kosong (`bskip`: 1 tertinggal, 2 tak dapat snap, 3 tiada akses). Lorong boleh dimulakan dari belakang (`dulu` dalam `blok.js`): Rumah 1 ialah rumah pertama yang disnap di depan. Gambar bukti disimpan sekali dan disalin ke folder setiap rumah tiada akses semasa eksport.
@@ -21,6 +21,6 @@ Gambar disimpan dalam telefon sahaja. Eksport ZIP, PDF atau sandaran sebelum mem
 Push sahaja, tiada nombor versi untuk dinaikkan. App membanding failnya dengan yang di internet dan menunjukkan **Versi baru sudah sedia** di senarai projek. Kalau butang tak ditekan, versi baru masuk sendiri bila app dibuka semula. Fail baru yang app perlukan mesti ditambah dalam `F` di `sw.js`.
 
 ## Kembali ke versi lama
-Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`, dan versi sebelum Snap dan Next disimpan dalam `versi-sebelum-snap-next`, dan versi sebelum laluan belakang baru dalam `versi-sebelum-belakang`, dan versi sebelum mula dari belakang dalam `versi-sebelum-mula-belakang`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
+Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`, dan versi sebelum Snap dan Next disimpan dalam `versi-sebelum-snap-next`, dan versi sebelum laluan belakang baru dalam `versi-sebelum-belakang`, dan versi sebelum mula dari belakang dalam `versi-sebelum-mula-belakang`, dan versi sebelum pilihan Cepat, Biasa, Lambat dalam `versi-sebelum-tanya`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
 
 Fon: Fira Sans, lesen SIL Open Font License 1.1.
