@@ -101,7 +101,7 @@ async function deleteLane(lid) {
 async function deleteProject(pid) {
   const [l, h, p] = await Promise.all(['lanes', 'houses', 'photos'].map(s => byPid(s, pid)));
   await tx(['projects', 'lanes', 'houses', 'photos', 'full'], t => {
-    t.objectStore('projects').delete(pid);
+    t.objectStore('projects').delete(pid); t.objectStore('full').delete('folder:' + pid);
     l.forEach(x => t.objectStore('lanes').delete(x.id)); h.forEach(x => t.objectStore('houses').delete(x.id));
     p.forEach(x => { t.objectStore('photos').delete(x.id); t.objectStore('full').delete(x.id); });
   });

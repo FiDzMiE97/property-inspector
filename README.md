@@ -22,10 +22,13 @@ Mod biasa dan Pusing blok: satu gambar setiap sisi, kemudian app next sendiri. R
 ## Data
 Gambar disimpan dalam telefon sahaja. Eksport ZIP, PDF atau sandaran sebelum membuang app atau memadam data Chrome. Jangan muat naik gambar tapak ke repository ini.
 
+## Simpan ke folder
+`writeFolders` dalam `eksport.js` menulis beberapa gambar serentak dan langkau gambar yang sudah ada. Senarainya disimpan dalam `data-inspector.json` di folder projek; tanpanya, eksport seterusnya bermula dalam folder baru. Fail lama hanya dibuang jika staff menekan butangnya.
+
 ## Kemas kini
 Push sahaja, tiada nombor versi untuk dinaikkan. App membanding failnya dengan yang di internet dan menunjukkan **Versi baru sudah sedia** di senarai projek. Kalau butang tak ditekan, versi baru masuk sendiri bila app dibuka semula. Fail baru yang app perlukan mesti ditambah dalam `F` di `sw.js`.
 
 ## Kembali ke versi lama
-Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`, dan versi sebelum Snap dan Next disimpan dalam `versi-sebelum-snap-next`, dan versi sebelum laluan belakang baru dalam `versi-sebelum-belakang`, dan versi sebelum mula dari belakang dalam `versi-sebelum-mula-belakang`, dan versi sebelum pilihan Cepat, Biasa, Lambat dalam `versi-sebelum-tanya`, dan versi sebelum saat, 0.5× dan cerah dalam `versi-sebelum-cerah`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
+Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`, dan versi sebelum Snap dan Next disimpan dalam `versi-sebelum-snap-next`, dan versi sebelum laluan belakang baru dalam `versi-sebelum-belakang`, dan versi sebelum mula dari belakang dalam `versi-sebelum-mula-belakang`, dan versi sebelum pilihan Cepat, Biasa, Lambat dalam `versi-sebelum-tanya`, dan versi sebelum saat, 0.5× dan cerah dalam `versi-sebelum-cerah`, dan versi sebelum simpan ke folder yang boleh disambung dalam `versi-sebelum-folder`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
 
 Fon: Fira Sans, lesen SIL Open Font License 1.1.

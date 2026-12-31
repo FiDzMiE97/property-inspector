@@ -394,26 +394,38 @@ function status(kind, title, text = '', n = 0, max = 0) {
   if (kind !== 'run') navigator.vibrate?.(kind === 'ok' ? 40 : [80, 60, 80]); e.scrollIntoView({ block: 'nearest' });
 }
 function rowDone(i, msg, btn, txt) { const r = dlg.querySelector(`[data-r="${i}"]`); if (!r) return; r.classList.add('done'); r.querySelector('em').textContent = msg; if (btn) btn.innerHTML = ic('ok') + txt; }
+// Semasa menyimpan, butang lain dikunci dan Selesai menjadi Batal.
+const kunciSheet = on => { on ? dlg.dataset.busy = 1 : delete dlg.dataset.busy; dlg.querySelectorAll('[data-k]').forEach(b => b.disabled = on); const x = dlg.querySelector('#dend'); if (x) x.textContent = on ? 'Batal' : 'Selesai'; awake(on); };
+// Simpan terus ke folder. Folder terakhir diingat dalam stor 'full' supaya boleh disambung. Pulangan 'lain' jika staff mahu Muat Turun atau kongsi.
+async function folderSheet(L, t0) {
+  const kunci = 'folder:' + S.proj.id, dulu = await get('full', kunci).catch(() => null), jum = L.reduce((a, l) => a + lanePhotos(l.id).length, 0); let run = false, hasil = null;
+  const v = await sheet(`<h2>Simpan ke folder</h2><p>${n2(jum, 'gambar')} dari ${n2(L.length, 'lorong')}. Gambar yang sudah ada dalam folder tidak disimpan semula.</p><div id="dst" role="status" hidden></div><button class="btn wide" data-k="lama" id="blama" hidden></button>
+  ${dulu ? `<button class="btn wide pri" data-k="sama">Simpan ke folder tadi, ${esc(dulu.name || 'folder dipilih')}</button><button class="btn wide" data-k="dir">Pilih folder lain</button>` : '<button class="btn wide pri" data-k="dir">Pilih folder dan simpan</button>'}<p class="hint">App buat folder ${esc(clean(S.proj.name))}, kemudian lorong dan rumah di dalamnya. Untuk sambung kerja lama, pilih folder yang sama.</p>
+  <button class="btn wide plain" data-v="lain">Muat Turun atau kongsi, tanpa folder</button><button class="btn wide" id="dend" data-v="">Selesai</button>`, async (k, btn) => {
+    if (run) return; const e = $('#dst'), gone = () => !e.isConnected || !dlg.open, lock = on => { run = on; kunciSheet(on); };
+    if (k === 'lama') { lock(true); try { const n = await buangLama(hasil); $('#blama').hidden = true; status('ok', `${n} fail lama dibuang`, 'Folder sekarang sama dengan app.'); } catch (x) { fail(x, 'Fail lama tidak dapat dibuang'); } return lock(false); }
+    status('run', 'Pilih folder', 'Pilih atau cipta folder, kemudian tekan Guna folder ini.'); lock(true); let top;
+    if (k === 'sama') try { if (await dulu.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('tiada kebenaran'); for await (const _ of dulu.keys()) break; top = dulu; } catch { lock(false); return status('bad', 'Folder tadi tidak dapat dibuka', 'Tekan Pilih folder lain dan pilih folder yang sama. Kerja lama akan disambung.'); }
+    else try { top = await window.showDirectoryPicker({ mode: 'readwrite', id: 'inspector' }); } catch (x) { lock(false); return status('bad', 'Belum disimpan', x.name === 'AbortError' ? 'Folder tidak dipilih. Tekan semula untuk cuba lagi.' : 'Folder itu tidak dapat dibuka. Cipta folder baru dalam Documents dan cuba lagi.'); }
+    if (gone()) return;
+    try {
+      status('run', 'Menyemak folder', 'Mencari gambar yang belum disimpan.'); const m = Date.now();
+      const r = await writeFolders(top, L, (n, t, ada) => t && status('run', 'Sedang menyimpan', `${n} dari ${t} gambar${ada ? `, ${ada} sudah ada` : ''}`, n, t), gone);
+      tx(['full'], t => t.objectStore('full').put(top, kunci)).catch(() => {}); // sesetengah telefon tidak membenarkan folder diingat
+      if (r.cut) return toast(`Dihentikan. ${r.n} gambar sempat disimpan. Pilih folder yang sama untuk sambung.`, true);
+      for (const l of L) if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); }
+      lock(false); hasil = r; btn.innerHTML = ic('ok') + 'Sudah disimpan';
+      status('ok', r.n ? `Siap. ${r.n} gambar disimpan` : 'Semua gambar sudah ada', `${r.langkau && r.n ? `${r.langkau} sudah ada. ` : ''}Dalam folder ${r.name}.${r.n ? ` ${Math.max(1, Math.round((Date.now() - m) / 1000))} saat.` : ''}`);
+      const b = $('#blama'); b.hidden = !r.lama.length; b.textContent = `Buang ${r.lama.length} fail lama yang sudah tiada dalam app`;
+    } catch (x) { console.error(x); lock(false); status('bad', 'Belum lengkap', /quota/i.test(x?.name + x?.message) ? 'Ruang telefon penuh. Kosongkan ruang, kemudian pilih folder yang sama untuk sambung.' : 'Ada gambar yang gagal ditulis. Pilih folder yang sama sekali lagi untuk sambung, atau cuba folder lain.'); }
+  });
+  delete dlg.dataset.busy; if (run) awake(false); return v;
+}
 async function directSheet(fs, L, t0) {
-  const gs = shareGroups(fs), can = g => { try { return !!navigator.canShare?.({ files: g.map(x => x.f) }); } catch { return false; } }; let run = false; const pickDir = !!window.showDirectoryPicker;
-  // Semasa menyimpan, butang lain dikunci dan Selesai menjadi Batal.
-  const lock = on => { run = on; on ? dlg.dataset.busy = 1 : delete dlg.dataset.busy; dlg.querySelectorAll('[data-k]').forEach(b => b.disabled = on); const x = dlg.querySelector('#dend'); if (x) x.textContent = on ? 'Batal' : 'Selesai'; awake(on); };
-  await sheet(`<h2>Simpan ${fs.length} gambar</h2><div id="dst" role="status" hidden></div>${pickDir ? `<button class="btn wide pri" data-k="dir">Simpan dalam folder ikut rumah</button><p class="hint">Pilih atau cipta satu folder, contohnya dalam Documents. App akan buat folder ${esc(clean(S.proj.name))}, kemudian lorong dan rumah di dalamnya.</p>` : ''}<button class="btn wide ${pickDir ? '' : 'pri'}" data-k="all">Simpan ke Muat Turun, tanpa folder</button><p class="hint">Nama lorong dan rumah ditulis pada nama fail.</p>${can(gs[0]) ? `<p class="cap">Atau kongsi terus, sehingga 10 gambar setiap kali</p>${gs.map((g, i) => `<div class="file" data-r="${i}"><p><b>${esc(g[0].h === g.at(-1).h ? g[0].h : `${g[0].h} hingga ${g.at(-1).h}`)}</b><span>${n2(g.length, 'gambar')}</span><em></em></p><button class="btn" data-k="g${i}">Kongsi</button></div>`).join('')}` : ''}<button class="btn wide" id="dend" data-v="">Selesai</button>`, async (k, btn) => {
+  const gs = shareGroups(fs), can = g => { try { return !!navigator.canShare?.({ files: g.map(x => x.f) }); } catch { return false; } }; let run = false;
+  const lock = on => { run = on; kunciSheet(on); };
+  await sheet(`<h2>Simpan ${fs.length} gambar</h2><div id="dst" role="status" hidden></div><button class="btn wide pri" data-k="all">Simpan ke Muat Turun, tanpa folder</button><p class="hint">Nama lorong dan rumah ditulis pada nama fail.</p>${can(gs[0]) ? `<p class="cap">Atau kongsi terus, sehingga 10 gambar setiap kali</p>${gs.map((g, i) => `<div class="file" data-r="${i}"><p><b>${esc(g[0].h === g.at(-1).h ? g[0].h : `${g[0].h} hingga ${g.at(-1).h}`)}</b><span>${n2(g.length, 'gambar')}</span><em></em></p><button class="btn" data-k="g${i}">Kongsi</button></div>`).join('')}` : ''}<button class="btn wide" id="dend" data-v="">Selesai</button>`, async (k, btn) => {
     if (run) return; const e = $('#dst'), gone = () => !e.isConnected || !dlg.open;
-    if (k === 'dir') {
-      status('run', 'Pilih folder', 'Pilih atau cipta folder, kemudian tekan Guna folder ini.'); lock(true); let top;
-      try { top = await window.showDirectoryPicker({ mode: 'readwrite', id: 'inspector' }); }
-      catch (x) { lock(false); return status('bad', 'Belum disimpan', x.name === 'AbortError' ? 'Folder tidak dipilih. Tekan Simpan sekali lagi.' : 'Folder itu tidak dapat dibuka. Cipta folder baru dalam Documents dan cuba lagi.'); }
-      if (gone()) return;
-      try {
-        status('run', 'Sedang menyimpan', `0 dari ${fs.length} gambar`, 0, fs.length);
-        const r = await writeFolders(top, fs, n => status('run', 'Sedang menyimpan', `${n} dari ${fs.length} gambar`, n, fs.length), gone);
-        if (r.cut) return toast(`Dihentikan. ${r.n} dari ${fs.length} gambar sempat disimpan.`, true);
-        for (const l of L) if ((l.changed || 0) <= t0) { l.saved = t0; await put('lanes', l); }
-        lock(false); btn.innerHTML = ic('ok') + 'Sudah disimpan'; status('ok', `Siap. ${r.n} gambar disimpan`, `Dalam folder ${top.name ? top.name + ' > ' : ''}${r.name}. Semua fail sudah disemak.`);
-      } catch (x) { console.error(x); lock(false); status('bad', 'Belum lengkap', 'Folder tidak dapat ditulis sepenuhnya. Semak ruang telefon, cuba folder lain, atau guna Muat Turun.'); }
-      return;
-    }
     if (k === 'all') {
       lock(true); let n = 0; status('run', 'Sedang menghantar ke Muat Turun', `0 dari ${fs.length} gambar`, 0, fs.length);
       for (const x of fs) { if (gone()) return toast(`Dihentikan selepas ${n} gambar`, true); saveFile(x.f); n++; status('run', 'Sedang menghantar ke Muat Turun', `${n} dari ${fs.length} gambar. Jika Chrome bertanya, tekan Benarkan.`, n, fs.length); await new Promise(r => setTimeout(r, 400)); }
@@ -433,6 +445,7 @@ async function exportSheet() {
   ${ls.length > 1 ? `<details><summary>Pilih lorong tertentu sahaja</summary><div class="checks">${ls.map(l => `<label><input type="checkbox" value="${l.id}" checked><span><b>${esc(laneName(l))}</b> ${n2(lanePhotos(l.id).length, 'gambar')}${unsaved(l) ? '' : ', sudah dieksport'}</span></label>`).join('')}</div></details>` : ''}`);
   const v = await p; if (!v) return; ids = ls.length > 1 ? [...dlg.querySelectorAll('.checks input:checked')].map(i => i.value) : [ls[0].id];
   const L = ls.filter(l => ids.includes(l.id)); if (!L.length) return toast('Pilih sekurang-kurangnya satu lorong');
+  if (v === 'terus' && window.showDirectoryPicker && await folderSheet(L, Date.now()) !== 'lain') { if (screenName !== 'cam') draw(); return; }
   const t0 = Date.now(), who = P.staff ? '_' + clean(P.staff) : '', base = clean(S.proj.name), n = L.reduce((a, l) => a + lanePhotos(l.id).length, 0), bar = progress({ zip: 'Membuat ZIP', ringan: 'Membuat ZIP ringan', terus: 'Menyediakan gambar', pdf: 'Membuat PDF', bak: 'Membuat sandaran' }[v], n), out = [];
   try {
     if (v === 'terus') { const fs = await directFiles(L, bar.tick, bar.stop); if (!fs) return toast('Eksport dibatalkan'); await directSheet(fs, L, t0); if (screenName !== 'cam') draw(); return; }
