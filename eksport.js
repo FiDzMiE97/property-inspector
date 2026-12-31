@@ -115,15 +115,17 @@ async function directFiles(lanes, tick, stop) {
 const DATAF = 'data-inspector.json', SERENTAK = RENDAH ? 2 : 4;
 const versiFoto = p => `${p.w}x${p.h}-${p.thumb?.size || 0}`; // berubah bila gambar dipusing
 // Nama fail kekal sama bagi gambar yang sudah disimpan, walaupun gambar lain dibuang. Gambar baru dapat nombor seterusnya.
-function rancangFolder(lanes, f) {
+// niat ialah senarai nama yang sedang ditulis semasa app tertutup mengejut. Nama itu diguna semula supaya tiada fail berganda.
+function rancangFolder(lanes, f, niat = {}) {
   const out = [], dirs = new Set(), ada = new Map(), di = (d, r) => { const k = `${d}/${r}`.toLowerCase(); let s = ada.get(k); if (!s) ada.set(k, s = new Set()); return s; };
-  for (const x of Object.values(f)) di(x.d, x.r).add(x.n.toLowerCase());
+  for (const x of [...Object.values(f), ...Object.values(niat)]) di(x.d, x.r).add(x.n.toLowerCase());
   for (const l of lanes) {
     const d = unik(dirs, clean(laneName(l))), subs = new Set();
     for (const h of filled(l.id)) {
       const r = unik(subs, folderRumah(h)), guna = di(d, r), dasar = clean(houseName(h)).replace(/ /g, '-'), bs = buktiOf(h);
       const xs = [...ikutSisi(photosOf(h.id)).map(p => ({ p, key: `${h.id}:${p.id}`, asas: dasar + (p.label ? '_' + p.label : ''), v: versiFoto(p) })), ...bs.map(p => ({ p, key: `${h.id}:b:${p.id}`, asas: dasar + '_belakang tiada akses', v: 'b' + versiFoto(p), bukti: true }))];
-      for (const x of xs) { const o = f[x.key]; if (o && o.d === d && o.r === r && o.n.startsWith(x.asas + '_') && /^\d+\.jpg$/.test(o.n.slice(x.asas.length + 1))) x.n = o.n; }
+      const cocok = (x, o) => o && o.d === d && o.r === r && o.n.startsWith(x.asas + '_') && /^\d+\.jpg$/.test(o.n.slice(x.asas.length + 1));
+      for (const x of xs) { if (cocok(x, f[x.key])) x.n = f[x.key].n; else if (cocok(x, niat[x.key])) { x.n = niat[x.key].n; x.sambung = true; } }
       for (const x of xs) out.push(Object.assign(x, { d, r, l: l.id, guna }));
     }
   }
@@ -142,7 +144,7 @@ async function folderProjek(top) {
 }
 async function writeFolders(top, lanes, lapor, stop) {
   await Promise.allSettled(S.photos.map(p => p.saving));
-  const { root, d } = await folderProjek(top), f = d.f ||= {}, rancang = rancangFolder(lanes, f), simpanan = new Map(), bukti = new Map();
+  const { root, d } = await folderProjek(top), f = d.f ||= {}, niat = d.niat || {}, rancang = rancangFolder(lanes, f, niat), simpanan = new Map(), bukti = new Map();
   const cache = (k, fn) => { let v = simpanan.get(k); if (!v) simpanan.set(k, v = fn()); return v; };
   const buka = x => cache(`${x.d}/${x.r}`, async () => {
     const lorong = await cache(x.d, () => root.getDirectoryHandle(x.d, { create: true })), h = await lorong.getDirectoryHandle(x.r, { create: true }), nama = new Set();
@@ -150,11 +152,15 @@ async function writeFolders(top, lanes, lapor, stop) {
   });
   let kotor = 0, giliran = Promise.resolve();
   const catat = () => { kotor = 0; const s = JSON.stringify(d); return giliran = giliran.then(async () => { const w = await (await root.getFileHandle(DATAF, { create: true })).createWritable(); await w.write(s); await w.close(); }); };
-  const kerja = []; await serentak(rancang, SERENTAK * 2, async x => { if (stop()) return; const { nama } = await buka(x), o = f[x.key]; if (!(x.n && o.v === x.v && nama.has(x.n.toLowerCase()))) kerja.push(x); });
+  // Buka setiap folder rumah dahulu secara serentak, kemudian banding.
+  await serentak([...new Map(rancang.map(x => [`${x.d}/${x.r}`, x])).values()], SERENTAK * 2, async x => { if (!stop()) await buka(x); });
+  const kerja = []; if (!stop()) for (const x of rancang) { const { nama } = await buka(x), o = f[x.key]; if (!(o && x.n && !x.sambung && o.v === x.v && nama.has(x.n.toLowerCase()))) kerja.push(x); }
   if (stop()) return { n: 0, name: root.name, cut: true };
-  const pos = new Map(rancang.map((x, i) => [x, i])); kerja.sort((a, b) => pos.get(a) - pos.get(b)); for (const x of kerja) x.n ||= namaSeterusnya(x);
+  for (const x of kerja) x.n ||= namaSeterusnya(x);
   const total = kerja.length, langkau = rancang.length - total; let n = 0; lapor(0, total, langkau);
-  const tulis = async (x, h, b) => { const fh = await h.getFileHandle(x.n, { create: true }), w = await fh.createWritable(); try { await w.write(b); await w.close(); } catch (e) { w.abort?.().catch(() => {}); throw e; } if ((await fh.getFile()).size !== b.size) throw new Error(`${x.r}/${x.n} tidak lengkap`); };
+  const kunci = new Set(rancang.map(x => x.key)), sesat = Object.entries(niat).filter(([q]) => !kunci.has(q)).map(([, o]) => o); // gambar yang dibuang sebelum sempat disambung
+  if (total) { d.niat = Object.fromEntries(kerja.map(x => [x.key, { d: x.d, r: x.r, n: x.n }])); d.lama = [...(d.lama || []), ...sesat]; await catat(); }
+  const tulis = async (x, h, b) => { const fh = await h.getFileHandle(x.n, { create: true }); if (x.sambung && (await fh.getFile()).size === b.size) return; const w = await fh.createWritable(); try { await w.write(b); await w.close(); } catch (e) { w.abort?.().catch(() => {}); throw e; } if ((await fh.getFile()).size !== b.size) throw new Error(`${x.r}/${x.n} tidak lengkap`); };
   try {
     await serentak(kerja, SERENTAK, async x => {
       if (stop()) return; const { h } = await buka(x);
@@ -163,16 +169,16 @@ async function writeFolders(top, lanes, lapor, stop) {
       try { await tulis(x, h, b); } catch (e) { if (/quota/i.test(e?.name + e?.message)) throw e; await new Promise(r => setTimeout(r, 400)); await tulis(x, h, b); } // cuba sekali lagi, ada telefon yang gagal sekejap
       const o = f[x.key]; if (o && `${o.d}/${o.r}/${o.n}`.toLowerCase() !== `${x.d}/${x.r}/${x.n}`.toLowerCase()) (d.lama ||= []).push({ d: o.d, r: o.r, n: o.n, s: o.s }); f[x.key] = { d: x.d, r: x.r, n: x.n, v: x.v, l: x.l, s: b.size }; lapor(++n, total, langkau); if (++kotor >= 20) await catat();
     });
-  } finally { if (n || !langkau) await catat().catch(e => { if (n === total) throw e; }); }
+  } finally { if (n === total) delete d.niat; if (total) await catat().catch(e => { if (n === total) throw e; }); }
   // Fail yang app pernah tulis tetapi gambarnya sudah dibuang, dipindah atau ditukar nama.
-  const kini = new Set(rancang.map(x => `${x.d}/${x.r}/${x.n}`.toLowerCase())), pilih = new Set(lanes.map(l => l.id)), kunci = new Set(rancang.map(x => x.key));
+  const kini = new Set(rancang.map(x => `${x.d}/${x.r}/${x.n}`.toLowerCase())), pilih = new Set(lanes.map(l => l.id));
   const lama = (d.lama ||= []); return { n, langkau, name: root.name, cut: n < total, root, lama: [...lama, ...Object.entries(f).filter(([k, o]) => !kunci.has(k) && (pilih.has(o.l) || !lane(o.l))).map(([k, o]) => ({ ...o, k }))].filter(o => !kini.has(`${o.d}/${o.r}/${o.n}`.toLowerCase())), d, catat };
 }
 // Buang fail lama hanya jika saiznya masih sama seperti semasa app menulisnya.
 async function buangLama({ root, lama, d, catat }) {
   let n = 0;
   for (const o of lama) {
-    try { const a = await root.getDirectoryHandle(o.d), b = await a.getDirectoryHandle(o.r); if ((await (await b.getFileHandle(o.n)).getFile()).size === o.s) { await b.removeEntry(o.n); n++; } await a.removeEntry(o.r).catch(() => {}); await root.removeEntry(o.d).catch(() => {}); } catch {}
+    try { const a = await root.getDirectoryHandle(o.d), b = await a.getDirectoryHandle(o.r); if (o.s == null || (await (await b.getFileHandle(o.n)).getFile()).size === o.s) { await b.removeEntry(o.n); n++; } await a.removeEntry(o.r).catch(() => {}); await root.removeEntry(o.d).catch(() => {}); } catch {}
     if (o.k) delete d.f[o.k];
   }
   d.lama = []; await catat(); return n;
