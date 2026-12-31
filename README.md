@@ -19,7 +19,7 @@ Chrome Android tidak memberi zum bawah 1×, jadi 0.5× membuka kamera belakang y
 Fokus tekan (`fokusDi`) masih percubaan dan disimpan dalam satu commit berasingan. Untuk membuang fokus sahaja, `git revert` commit "Fokus tekan (percubaan)".
 
 ## Belakang
-Mod biasa dan Pusing blok: satu gambar setiap sisi, kemudian app next sendiri. Rumah yang tertinggal kekal sebagai kotak kosong (`bskip`: 1 tertinggal, 2 tak dapat snap, 3 tiada akses). Lorong boleh dimulakan dari belakang (`dulu` dalam `blok.js`): Rumah 1 ialah rumah pertama yang disnap di depan. Gambar bukti disimpan sekali dan disalin ke folder setiap rumah tiada akses semasa eksport.
+Mod biasa dan Pusing blok: satu gambar setiap sisi, kemudian app next sendiri. Gambar dari lorong belakang terus berlabel Belakang. Rumah yang tertinggal kekal sebagai kotak kosong (`bskip`: 1 tertinggal, 2 tak dapat snap, 3 tiada akses). Lorong boleh dimulakan dari belakang (`dulu` dalam `blok.js`): Rumah 1 ialah rumah pertama yang disnap di depan. Gambar bukti disimpan sekali dan disalin ke folder setiap rumah tiada akses semasa eksport.
 
 ## Data
 Gambar disimpan dalam telefon sahaja. Eksport ZIP, PDF atau sandaran sebelum membuang app atau memadam data Chrome. Jangan muat naik gambar tapak ke repository ini.
@@ -31,6 +31,6 @@ Gambar disimpan dalam telefon sahaja. Eksport ZIP, PDF atau sandaran sebelum mem
 Push sahaja, tiada nombor versi untuk dinaikkan. App membanding failnya dengan yang di internet dan menunjukkan **Versi baru sudah sedia** di senarai projek. Kalau butang tak ditekan, versi baru masuk sendiri bila app dibuka semula. Fail baru yang app perlukan mesti ditambah dalam `F` di `sw.js`.
 
 ## Kembali ke versi lama
-Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`, dan versi sebelum Snap dan Next disimpan dalam `versi-sebelum-snap-next`, dan versi sebelum laluan belakang baru dalam `versi-sebelum-belakang`, dan versi sebelum mula dari belakang dalam `versi-sebelum-mula-belakang`, dan versi sebelum pilihan Cepat, Biasa, Lambat dalam `versi-sebelum-tanya`, dan versi sebelum saat, 0.5× dan cerah dalam `versi-sebelum-cerah`, dan versi sebelum simpan ke folder yang boleh disambung dalam `versi-sebelum-folder`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
+Versi sebelum Pusing blok disimpan dalam cabang `versi-lama`, dan versi sebelum Snap dan Next disimpan dalam `versi-sebelum-snap-next`, dan versi sebelum laluan belakang baru dalam `versi-sebelum-belakang`, dan versi sebelum mula dari belakang dalam `versi-sebelum-mula-belakang`, dan versi sebelum pilihan Cepat, Biasa, Lambat dalam `versi-sebelum-tanya`, dan versi sebelum saat, 0.5× dan cerah dalam `versi-sebelum-cerah`, dan versi sebelum simpan ke folder yang boleh disambung dalam `versi-sebelum-folder`, dan versi sebelum label Belakang automatik dalam `versi-sebelum-label-belakang`. Pulihkan fail daripada cabang itu, tetapi **biarkan `blok.js`**, kerana telefon yang masih guna versi baru perlukannya untuk mengesan versi yang dipulihkan. Gambar dalam telefon tidak terjejas.
 
 Fon: Fira Sans, lesen SIL Open Font License 1.1.

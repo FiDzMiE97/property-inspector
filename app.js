@@ -187,8 +187,9 @@ const undoable = (txt, fn) => { undoStack.push({ txt, fn }); if (undoStack.lengt
 
 addEventListener('resize', () => { if (screenName === 'cam') $('#strip .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
 let lastT = 0;
+// Gambar dari lorong belakang terus berlabel Belakang. Label lain dipilih oleh staff.
 function keep(src, hid, t = Date.now(), m = '') {
-  const p = { id: uid(), pid: S.proj.id, hid, label: '', m, t, w: src.w || src.width, h: src.h || src.height, del: 0 }, lid = house(hid).lid;
+  const p = { id: uid(), pid: S.proj.id, hid, label: m === 'B' ? 'Belakang' : '', m, t, w: src.w || src.width, h: src.h || src.height, del: 0 }, lid = house(hid).lid;
   S.photos.push(p); S.sel = p.id; pending++;
   p.saving = (async () => {
     try { const r = await encode(src, th => { p.thumb = th; document.querySelectorAll(`img[data-p="${p.id}"]`).forEach(i => i.src = thumbURL(p)); }); p.w = r.w; p.h = r.h; await addPhoto(p, r.full); await touch(lid); return true; }
@@ -330,6 +331,7 @@ $('#fRes').onchange = async e => {
 /* ---------- semak ---------- */
 const pickFoot = () => `<div class="foot col"><p>${pick.size ? `${pick.size} dipilih. Tanda sebagai:` : 'Tekan gambar yang mahu ditanda'}</p><div class="labels">${LABELS.map(x => `<button data-a="bulk" data-l="${x}" ${pick.size ? '' : 'disabled'}>${x}</button>`).join('')}</div><div class="row"><button class="btn" data-a="bulkMove" ${pick.size ? '' : 'disabled'}>${ic('move')}Pindah</button><button class="btn" data-a="bulkDel" ${pick.size ? '' : 'disabled'}>${ic('bin')}Buang</button><button class="btn" data-a="undo" ${undoStack.length ? '' : 'disabled'}>${ic('undo')}Undo</button></div></div>`;
 const chosen = () => S.photos.filter(p => pick?.has(p.id));
+const belumB = () => S.photos.filter(p => p.m === 'B' && !p.label && !p.del); // gambar lama, sebelum label automatik
 function drawSemak() {
   const ls = S.lanes.filter(l => lanePhotos(l.id).length); if (!ls.some(l => l.id === semakLid)) semakLid = ls[0]?.id;
   const l = lane(semakLid), hs = l ? filled(l.id) : [], bare = l ? lanePhotos(l.id).filter(p => !p.label).length : 0, y = scrollY;
@@ -338,6 +340,7 @@ function drawSemak() {
   page.innerHTML = `<header class="top"><button class="ib" data-a="up" aria-label="Kembali">${ic('back')}</button><h1>Semak<small>${esc(S.proj.name)}</small></h1><button class="btn small ${pick ? 'pri' : ''}" data-a="pickMode">${pick ? 'Selesai' : 'Pilih'}</button></header>
   ${ls.length > 1 ? `<nav class="tabs">${ls.map(x => `<button data-a="semakLane" data-id="${x.id}" class="${x.id === semakLid ? 'on' : ''}">${esc(laneName(x))}</button>`).join('')}</nav>` : ''}
   ${l ? `<div class="sum"><p><b>${n2(hs.length, 'rumah')}</b>, ${n2(lanePhotos(l.id).length, 'gambar')}</p>${bare ? `<button class="btn small ${onlyBare ? 'pri' : ''}" data-a="onlyBare">${bare} belum label</button>` : '<p class="okt">Semua sudah dilabel</p>'}</div>
+  ${belumB().length ? `<div class="note"><span>${n2(belumB().length, 'gambar')} dari lorong belakang belum berlabel.</span><button class="btn small" data-a="labelB">Label Belakang</button></div>` : ''}
   ${hs.map(h => { const ps = photosOf(h.id), sh = onlyBare ? ps.filter(p => !p.label) : ps; if (!sh.length) return ''; return `<section class="hs"><div class="hh"><button class="plate mini${h.auto ? ' auto' : ''}${h.no ? '' : ' word'}" data-a="numHouse" data-id="${h.id}" aria-label="Tukar nombor ${esc(houseName(h))}">${plateHTML(h)}</button><ul>${LABELS.map(x => { const n = ps.filter(p => p.label === x).length; return `<li class="${n ? '' : 'nil'}">${x} <b>${n || '–'}</b></li>`; }).join('')}</ul>${pick ? `<button class="btn small" data-a="pickHouse" data-id="${h.id}">Semua</button>` : `<button class="ib" data-a="shootHouse" data-id="${h.id}" aria-label="Tambah gambar ${esc(houseName(h))}">${ic('cam')}</button>`}</div>
   ${h.bskip || dup.has(h.no.toLowerCase()) || h.note ? `<p class="hn">${[dup.has(h.no.toLowerCase()) && '<strong>Nombor ini berulang</strong>', h.bskip && !adaB(h) && `Belakang: ${statusB(h).toLowerCase()}`, esc(h.note)].filter(Boolean).join('. ')}${buktiOf(h).map(p => ` <button class="lnk" data-a="thumbBig" data-id="${p.id}">Lihat bukti</button>`).join('')}</p>` : ''}
   <div class="grid">${sh.map(p => `<button class="th${pick?.has(p.id) ? ' on' : ''}" data-a="gthumb" data-id="${p.id}" aria-label="Gambar ${p.label || 'belum label'}"><img loading="lazy" src="${thumbURL(p)}" alt=""><i class="${p.label ? '' : 'none'}">${p.label || '?'}</i></button>`).join('')}</div></section>`; }).join('')}` : '<div class="empty"><h2>Belum ada gambar</h2><p>Snap dahulu, kemudian semak di sini.</p></div>'}
@@ -493,6 +496,7 @@ const A = {
   label: async d => { const p = S.photos.find(x => x.id === S.sel); if (!p) return; const was = p.label; const w = setLabel([p], was === d.l ? '' : d.l); undoable('Label dikembalikan', () => setLabel([p], was)); navigator.vibrate?.(10); drawCam(); await w; },
   undo: async () => { const u = undoStack.pop(); if (!u) return; await u.fn(); S.sel = null; if (pick) pick = new Set(); screenName === 'cam' ? drawCam() : draw(); toast(u.txt); },
   // semak
+  labelB: async () => { const c = belumB(); await setLabel(c, 'Belakang'); undoable('Label dikembalikan', () => setLabel(c, '')); draw(); toast(`${c.length} gambar dilabel Belakang`); },
   semakLane: d => { semakLid = d.id; pick = pick && new Set(); draw(); }, onlyBare: () => { onlyBare = !onlyBare; draw(); }, pickMode: () => { pick = pick ? null : new Set(); draw(); },
   gthumb: d => { if (!pick) return openView(d.id); const on = !pick.has(d.id); on ? pick.add(d.id) : pick.delete(d.id); page.querySelector(`.th[data-id="${d.id}"]`)?.classList.toggle('on', on); page.querySelector('.foot').outerHTML = pickFoot(); },
   pickHouse: d => { const ps = photosOf(d.id).filter(p => !onlyBare || !p.label), a = ps.every(p => pick.has(p.id)); ps.forEach(p => a ? pick.delete(p.id) : pick.add(p.id)); draw(); },
