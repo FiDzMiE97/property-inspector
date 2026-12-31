@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Ujian ZIP Property Inspector</title><link rel="icon" href="../icon-192.png">
+<style>
+@font-face{font-family:Fira;src:url(../fira-Medium.woff);font-weight:500}@font-face{font-family:Fira;src:url(../fira-Bold.woff);font-weight:700}
+*{box-sizing:border-box}body{margin:0 auto;max-width:520px;padding:20px 16px 40px;background:#fff;color:#1c2024;font:500 17px/1.45 Fira,Roboto,sans-serif;color-scheme:light}
+h1{font-size:23px;line-height:1.2;margin:0 0 8px}h2{font-size:19px;margin:0}p{margin:0 0 12px}ol{padding-left:22px;margin:0 0 20px}li{margin:6px 0}
+section{border-top:1px solid #d9dde2;padding:16px 0}.h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border:0;border-radius:8px;background:#1a66d6;color:#fff;font:inherit;font-weight:700;text-decoration:none}.w{width:100%}
+label.r{display:flex;align-items:center;gap:10px;min-height:46px}input[type=radio]{width:22px;height:22px;accent-color:#1a66d6;flex:none}
+input[type=text]{width:100%;height:50px;border:1px solid #8a929b;border-radius:8px;padding:0 12px;font:inherit;margin:6px 0 16px;background:#fff;color:inherit}
+fieldset{border:0;padding:0;margin:0}legend{padding:0;color:#555d66;font-size:15px}#m{color:#c62828;min-height:24px;margin:10px 0 0}:focus-visible{outline:3px solid #1a66d6;outline-offset:2px}
+</style></head><body>
+<h1>Ujian ZIP Property Inspector</h1>
+<p>Tolong cuba empat fail kecil ini pada telefon kerja. Gambar di dalamnya gambar warna sahaja, bukan gambar tapak.</p>
+<ol><li>Tekan <b>Muat turun</b>.</li><li>Buka app fail telefon (My Files atau Files), masuk folder Download, dan tekan ZIP itu.</li><li>Tekan <b>Extract</b>. Hasil yang betul: 2 lorong, setiap satu 2 rumah, setiap rumah 2 gambar.</li><li>Tanda keputusan di bawah, kemudian hantar.</li></ol>
+<form id="f"><div id="s"></div>
+<section><label for="t">Model telefon</label><input type="text" id="t" placeholder="Cth: Samsung A14" autocomplete="off" maxlength="60"><button class="b w">Hantar keputusan</button><p id="m" role="status"></p></section></form>
+<script>
+const F=['A','B','C','D'],O=['Elok, folder jadi','Boleh buka, tapi folder tak jadi','Gagal extract','App fail crash'],$=i=>document.getElementById(i);
+let S={};try{S=JSON.parse(localStorage.ujianzip||'{}')}catch{}
+$('s').innerHTML=F.map(x=>`<section><div class="h"><h2>Ujian-${x}</h2><a class="b" href="Ujian-${x}.zip" download="Ujian-${x}.zip">Muat turun</a></div><fieldset><legend>Keputusan Ujian-${x}</legend>${O.map((o,i)=>`<label class="r"><input type="radio" name="${x}" value="${i}" ${S[x]==i?'checked':''}>${o}</label>`).join('')}</fieldset></section>`).join('');
+$('t').value=S.t||'';
+$('f').addEventListener('input',()=>{for(const x of F){const r=$('f').querySelector(`[name=${x}]:checked`);if(r)S[x]=+r.value}S.t=$('t').value.trim();$('m').textContent='';try{localStorage.ujianzip=JSON.stringify(S)}catch{}});
+$('f').addEventListener('submit',async e=>{e.preventDefault();const k=F.filter(x=>S[x]==null);
+ if(!S.t){$('m').textContent='Isi model telefon dahulu.';$('t').focus();return}if(k.length){$('m').textContent='Belum ditanda: '+k.map(x=>'Ujian-'+x).join(', ');return}
+ const v=/Android ([\d.]+)/.exec(navigator.userAgent)?.[1],c=/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1];
+ const text=`Ujian ZIP, ${S.t}\n${F.map(x=>`${x}: ${O[S[x]]}`).join('\n')}\nChrome ${c||'?'}, Android ${v||'?'}, pilih folder: ${window.showDirectoryPicker?'ada':'tiada'}`;
+ try{if(navigator.share)return await navigator.share({text})}catch(x){if(x.name==='AbortError')return}
+ location.href='https://wa.me/?text='+encodeURIComponent(text)});
+</script></body></html>
