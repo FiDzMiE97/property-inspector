@@ -78,12 +78,18 @@ function drawProj() {
   const p = S.proj, n = S.photos.filter(x => !x.del).length, bin = S.photos.filter(x => x.del).length;
   page.innerHTML = `<header class="top"><button class="ib" data-a="up" aria-label="Kembali">${ic('back')}</button><h1>${esc(p.name)}${p.loc ? `<small>${esc(p.loc)}</small>` : ''}</h1><button class="ib" data-a="projMenu" aria-label="Menu projek">${ic('more')}</button></header>
   ${blok() ? `<div class="note"><span>Pusing blok${blok().dulu ? ', mula dari belakang' : `, langkah ${blok().p + 1} dari 3`}<br>${esc(laneName(lane(blok().a)))} dan ${esc(laneName(lane(blok().b)))}</span><button class="btn small pri" data-a="blokGo">Sambung</button></div>` : ''}
-  <div class="had"><b id="hadT">Bila tanya “rumah baru?”</b><div class="seg tiga" role="group" aria-labelledby="hadT">${Object.entries(TANYA).map(([k, v]) => `<button data-a="tanya" data-k="${k}" aria-pressed="${v === hadTanya()}" class="${v === hadTanya() ? 'on' : ''}">${v[0]}</button>`).join('')}</div><p>${(([, l, t, u, x]) => `Selepas ${l} langkah atau ${t} saat dari gambar terakhir. Jika telefon tak kesan langkah, ${u} saat. ${x}`)(hadTanya())}</p></div>
+  <div class="had"><label for="saat">Tanya “rumah baru?” selepas (saat)</label><div class="kira"><button data-a="saat" data-d="-1" aria-label="Kurang satu saat">−</button><input id="saat" type="number" inputmode="numeric" min="3" max="120" value="${saatTanya()}" aria-describedby="saatT"><button data-a="saat" data-d="1" aria-label="Tambah satu saat">+</button></div><p id="saatT" aria-live="polite">${saatTeks()}</p></div>
   ${S.lanes.length ? `<ul class="list">${S.lanes.map(l => { const ps = lanePhotos(l.id); return `<li class="lrow"><button class="item" data-a="shootLane" data-id="${l.id}"><b>${esc(laneName(l))}</b><span>${n2(filled(l.id).length, 'rumah')}, ${n2(ps.length, 'gambar')}</span>${unsaved(l) ? '<em>Belum dieksport</em>' : ps.length ? '<em class="ok">Sudah dieksport</em>' : ''}</button><button class="ib cam" data-a="shootLane" data-id="${l.id}" aria-label="Snap di ${esc(laneName(l))}">${ic('cam')}</button><button class="ib" data-a="laneMenu" data-id="${l.id}" aria-label="Menu ${esc(laneName(l))}">${ic('more')}</button></li>`; }).join('')}</ul>`
     : `<div class="empty"><h2>Belum ada lorong</h2><p>Tulis nama lorong sebelum turun ke tapak, atau terus snap dan isi nama kemudian.</p></div>`}
   <div class="pad"><button class="btn wide" data-a="addLanes">${ic('plus')}Tambah lorong</button>${blok() ? '' : `<button class="btn wide" data-a="blokStart">${ic('turn')}Pusing blok, untuk taman besar</button>`}${bin ? `<button class="btn wide plain" data-a="bin">Tong sampah (${bin})</button>` : ''}</div>
   <div class="foot">${n ? `<button class="btn" data-a="semak">Semak</button><button class="btn" data-a="export">Eksport</button>` : ''}<button class="btn yel" data-a="shoot">${ic('cam')}${S.lanes.length ? 'Snap' : 'Terus snap'}</button></div>`;
 }
+async function setSaat(n) {
+  if (!Number.isFinite(n) || n <= 0) n = saatTanya(); S.proj.tanya = Math.max(3, Math.min(120, Math.round(n)));
+  $('#saat').value = S.proj.tanya; $('#saatT').textContent = saatTeks(); await put('projects', S.proj);
+}
+page.addEventListener('change', e => { if (e.target.id === 'saat') setSaat(parseFloat(e.target.value)).catch(fail); });
+page.addEventListener('keydown', e => { if (e.target.id === 'saat' && e.key === 'Enter') e.target.blur(); });
 async function openProj(id) { if (!await loadProject(id)) return go('home'); undoStack = []; semakLid = null; S.free = false; S.proj.used = Date.now(); put('projects', S.proj); go('proj'); }
 
 /* ---------- kamera ---------- */
@@ -96,8 +102,8 @@ async function shoot(lid, hid, from) {
   S.sel = null; if (from) camFrom = from; go('cam');
 }
 async function camOpen() {
-  const E = $('#cerr'); awake(true);
-  kerjaMula(); try { await camStart(); E.hidden = true; $('#bTorch').hidden = !K.caps?.torch; drawZoom(); camLaras(); }
+  const E = $('#cerr'); awake(true); cerahTutup();
+  kerjaMula(); try { await camStart(); E.hidden = true; $('#bTorch').hidden = !K.caps?.torch; drawZoom(); camLaras(); cariLensa().then(drawZoom).catch(() => {}); }
   catch (e) {
     const t = e.name === 'NotAllowedError' ? 'Kamera belum dibenarkan. Tekan ikon di sebelah alamat laman atau buka Tetapan app, benarkan Kamera, kemudian cuba lagi.' : e.name === 'NotReadableError' ? 'Kamera sedang digunakan oleh app lain. Tutup app itu, kemudian cuba lagi.' : 'Kamera langsung tidak dapat dibuka di sini.';
     E.innerHTML = `<p>${t}</p><button class="btn yel" data-a="native">${ic('phone')}Guna kamera telefon</button><button class="btn" data-a="retryCam">Cuba lagi</button>`; E.hidden = false;
@@ -105,23 +111,56 @@ async function camOpen() {
 }
 document.addEventListener('visibilitychange', () => { if (screenName !== 'cam') return; if (document.hidden) { camStop(); } else camOpen(); });
 // Butang yang paling hampir dengan zum semasa menunjukkan nilai sebenar, contohnya 1.6×.
-const drawZoom = () => { const a = zoomSteps(), near = a.filter(z => z <= K.zoom + .04).at(-1) ?? a[0]; $('#zoom').innerHTML = a.map(z => `<button data-a="zoom" data-z="${z}" class="${z === near ? 'on' : ''}">${z === near ? Math.round(K.zoom * 10) / 10 : z}×</button>`).join(''); };
+const drawZoom = () => { const a = zoomSteps(), kini = zumKini(), near = a.filter(z => z <= kini + .04).at(-1) ?? a[0]; $('#zoom').innerHTML = a.map(z => `<button data-a="zoom" data-z="${z}" class="${z === near ? 'on' : ''}">${z === near ? Math.round(kini * 10) / 10 : z}×</button>`).join(''); };
 // Slider zum: muncul bila zum bermula, hilang 2 saat selepas dilepaskan. Skala log supaya gerakan terasa sekata.
 let zsHeld = false;
 function showSlider() {
   const lo = minZoom(), hi = maxZoom(), e = $('#zs'); if (hi <= lo) return;
-  $('#zsv').textContent = (Math.round(K.zoom * 10) / 10) + '×'; if (!zsHeld) $('#zsr').value = 1000 * Math.log(K.zoom / lo) / Math.log(hi / lo);
+  $('#zsv').textContent = (Math.round(zumKini() * 10) / 10) + '×'; if (!zsHeld) $('#zsr').value = 1000 * Math.log(K.zoom / lo) / Math.log(hi / lo);
   e.classList.add('on'); clearTimeout(showSlider.t); if (!zsHeld) showSlider.t = setTimeout(() => e.classList.remove('on'), 2000);
+}
+async function pilihZum(z) {
+  const lebar = z < 1 && !!K.lensa && !(K.hw && !K.wide && K.caps.zoom.min < 1);
+  if (lebar !== K.wide) { cerahTutup(); const ok = await tukarLensa(lebar); if (screenName !== 'cam' || !K.track) return; $('#bTorch').hidden = !K.caps?.torch; $('#bTorch').classList.remove('on'); drawZoom(); if (!ok) return lebar && toast('Lensa lebar tidak dapat dibuka', true); if (lebar) return; }
+  return zoomSoon(K.wide ? z * 2 : z, zoomed);
 }
 const zoomed = () => { drawZoom(); showSlider(); };
 $('#zsr').addEventListener('input', e => zoomSoon(minZoom() * (maxZoom() / minZoom()) ** (e.target.value / 1000), zoomed));
 $('#zsr').addEventListener('pointerdown', () => { zsHeld = true; showSlider(); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (zsHeld) { zsHeld = false; showSlider(); } });
 camPinch($('#vf'), zoomed);
+/* ---------- cerah ---------- */
+// Tekan pada gambar untuk keluarkan matahari, kemudian seret ke atas atau ke bawah. Arah ikut cara telefon dipegang.
+let cerahT = 0, cerahK = '';
+const cerahAda = () => !$('#sun').hidden, sudut = () => -K.tilt * Math.PI / 180;
+const cerahLukis = () => { $('#sun i').style.top = (50 - K.ev * 38) + '%'; $('#sun').classList.toggle('ubah', !!K.ev); clearTimeout(cerahT); cerahT = setTimeout(cerahTutup, 3000); };
+function cerahTutup() { clearTimeout(cerahT); $('#sun').hidden = $('#fx').hidden = true; }
+// Rumah seterusnya bermula dengan cahaya automatik semula.
+function cerahSifar() { cerahTutup(); if (K.track && K.ev) cerahkan(0); }
+function cerahBuka(x, y, w, h) {
+  const r = sudut(), c = Math.cos(r), s = Math.sin(r), muat = q => Math.max(30, Math.min(w - 30, x + c * 62 * q)) === x + c * 62 * q && Math.max(30, Math.min(h - 30, y + s * 62 * q)) === y + s * 62 * q, q = muat(1) ? 1 : -1, e = $('#sun');
+  const hx = Math.abs(s) * 75 + Math.abs(c) * 26, hy = Math.abs(c) * 75 + Math.abs(s) * 26, had = (v, a, m) => Math.max(a, Math.min(m - a, v));
+  e.style.left = had(x + c * 62 * q, hx, w) + 'px'; e.style.top = had(y + s * 62 * q, hy, h) + 'px'; e.style.rotate = -K.tilt + 'deg'; e.hidden = false; cerahLukis();
+}
+(() => {
+  const vf = $('#vf'), pt = new Set(); let a = null;
+  vf.addEventListener('pointerdown', e => { if (e.target.closest('button,#zs,#cerr')) return; pt.add(e.pointerId); a = pt.size === 1 ? { x: e.clientX, y: e.clientY, t: e.timeStamp, ev: K.ev, seret: false } : null; });
+  vf.addEventListener('pointermove', e => {
+    if (!a || !pt.has(e.pointerId) || !cerahAda()) return; const r = sudut(), dx = e.clientX - a.x, dy = e.clientY - a.y, naik = dx * Math.sin(r) - dy * Math.cos(r);
+    if (!a.seret) { if (Math.abs(naik) < 10) return; a.seret = true; try { vf.setPointerCapture(e.pointerId); } catch {} } cerahkan(a.ev + naik / 110); cerahLukis();
+  });
+  vf.addEventListener('pointerup', e => {
+    const s = a; pt.delete(e.pointerId); a = null; if (!s || s.seret || e.timeStamp - s.t > 500 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 12 || !K.track) return;
+    const b = vf.getBoundingClientRect(), v = $('#vid'), k = Math.min(b.width / v.videoWidth, b.height / v.videoHeight), x = e.clientX - b.left, y = e.clientY - b.top;
+    const nx = (x - b.width / 2) / (v.videoWidth * k) + .5, ny = (y - b.height / 2) / (v.videoHeight * k) + .5; if (!(nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)) return; // jalur hitam di tepi gambar
+    cerahBuka(x, y, b.width, b.height);
+  });
+  for (const t of ['pointercancel', 'pointerleave']) vf.addEventListener(t, e => { pt.delete(e.pointerId); a = null; });
+})();
 const setBig = () => { const on = P.big !== false; cam.classList.toggle('large', on); $('#bBig').innerHTML = ic(on ? 'less' : 'full'); $('#bBig').setAttribute('aria-label', on ? 'Tunjuk semua kawalan' : 'Besarkan kamera'); };
 const plateHTML = h => `<span class="pu">${esc(houseName(h))}</span>`;
 function drawCam() {
-  const l = lane(S.lid); if (l && !house(S.hid)) S.hid = housesOf(l.id)[0]?.id; const h = house(S.hid); if (!l || !h) return; setBig(); drawBlok();
+  const l = lane(S.lid); if (l && !house(S.hid)) S.hid = housesOf(l.id)[0]?.id; const h = house(S.hid); if (!l || !h) return; setBig(); drawBlok(); if (cerahK !== S.lid + S.hid) { cerahK = S.lid + S.hid; cerahSifar(); }
   const hs = housesOf(l.id), i = hs.indexOf(h), ps = photosOf(h.id);
   if (!ps.some(p => p.id === S.sel)) S.sel = ps.at(-1)?.id || null;
   const cur = ps.find(p => p.id === S.sel), last = cur && cur === ps.at(-1);
@@ -164,8 +203,8 @@ async function snap() {
   if (performance.now() - snapT < 700) return; // tekan bertubi-tubi dikira satu
   if (pending >= 5) return toast('Tunggu sekejap, gambar sedang disimpan');
   const c = grab(); if (!c) return toast('Kamera belum sedia'); snapT = performance.now();
-  const tanya = photosOf(S.hid).some(p => !depanSesi() || sisi(p) === 'A') && curiga(S.hid); // gambar belakang yang sudah ada tidak dikira
-  langkahSifar();
+  const tanya = photosOf(S.hid).some(p => !depanSesi() || sisi(p) === 'A') && curiga(); // gambar belakang yang sudah ada tidak dikira
+  masaSifar();
   navigator.vibrate?.(25); const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
   const p = keep(c, S.hid, lastT = Math.max(Date.now(), lastT + 1), sisiKini());
   undoable('Gambar dibuang ke tong sampah', () => trash([p])); drawCam();
@@ -173,28 +212,27 @@ async function snap() {
   if (++shots % 10 === 1) { const s = await space(); if (s && s.shots < 150) toast(`Ruang hampir penuh. Tinggal lebih kurang ${s.shots} gambar.`, true); }
 }
 /* ---------- terlupa Next ---------- */
-// App bertanya hanya jika rumah ini sudah ada gambar dan staff nampaknya sudah berjalan sejak gambar terakhir.
-// Selepas dijawab "Masih", had untuk rumah itu dinaikkan supaya tidak bertanya berulang kali.
-const masih = {}; let akhirT = 0;
-const langkahSifar = () => { akhirT = Date.now(); K.langkah = 0; };
-// Had soalan dipilih bagi setiap projek (proj.tanya): langkah, saat, dan saat jika telefon tidak dapat mengesan langkah.
-const TANYA = { cepat: ['Cepat', 4, 15, 5, 'Sesuai untuk teres rapat.'], '': ['Biasa', 6, 25, 8, 'Sesuai untuk kebanyakan taman.'], lambat: ['Lambat', 15, 60, 20, 'Sesuai untuk banglo dan kampung.'] };
-const hadTanya = () => TANYA[S.proj?.tanya || ''] || TANYA[''];
-function curiga(hid) { const g = Date.now() - akhirT, f = 1 + 1.5 * (masih[hid] || 0), [, l, t, u] = hadTanya(); return g > 2500 && (K.sensor ? K.langkah >= l * f || g > t * 1000 * f : g > u * 1000 * f); }
+// App bertanya hanya jika rumah ini sudah ada gambar dan masa yang diisi sudah berlalu sejak gambar terakhir.
+let akhirT = 0;
+const masaSifar = () => { akhirT = Date.now(); };
+// Had soalan dalam saat, diisi sendiri bagi setiap projek (proj.tanya). Projek lama menyimpan 'cepat' atau 'lambat'.
+const saatTanya = () => { const t = S.proj?.tanya; return typeof t === 'number' ? t : { cepat: 5, lambat: 20 }[t] || 8; };
+const saatTeks = () => `Jika gambar seterusnya di rumah yang sama diambil selepas ${saatTanya()} saat, app akan tanya. Terus ke rumah lain tanpa Next sebelum ${saatTanya()} saat tidak dikesan.`;
+const curiga = () => Date.now() - akhirT >= saatTanya() * 1000;
 async function tanyaRumah(p, nama) {
   const lama = photosOf(p.hid).filter(x => x !== p && sisi(x) === sisi(p)).at(-1), img = x => `<img data-p="${x.id}" src="${thumbURL(x) || KOSONG}" alt="">`;
   for (;;) {
     const w = sheet(`<h2>Gambar baru ini rumah mana?</h2><div class="dua"><figure>${lama ? img(lama) : ''}<figcaption>Tadi, ${esc(nama)}</figcaption></figure><figure>${img(p)}<figcaption>Baru disnap</figcaption></figure></div><button class="btn wide hotb" data-v="baru" disabled>Rumah baru</button><button class="btn wide" data-v="masih" disabled>Masih ${esc(nama)}</button>`);
     dlg.dataset.busy = 1; dlg.classList.add('atas'); setTimeout(() => dlg.querySelectorAll('.btn').forEach(b => b.disabled = false), 500); // supaya jari yang masih menekan Snap tidak terjawab
     const v = await w; dlg.classList.remove('atas'); if (v === 'baru') return true;
-    if (v === 'masih') { masih[p.hid] = (masih[p.hid] || 0) + 1; langkahSifar(); return false; }
+    if (v === 'masih') { masaSifar(); return false; }
     if (screenName !== 'cam' || $('#other')) return false; // wajib dijawab, kecuali kamera sudah ditutup
   }
 }
 // Pindah ke rumah berikutnya serta-merta, sebelum storan siap, supaya snap yang laju tidak masuk rumah lama.
 function maju() {
-  const d = depanSesi(); if (d) { S.sel = null; langkahSifar(); return majuDepan(d); }
-  const hs = housesOf(S.lid), i = hs.findIndex(h => h.id === S.hid); S.sel = null; langkahSifar();
+  const d = depanSesi(); if (d) { S.sel = null; masaSifar(); return majuDepan(d); }
+  const hs = housesOf(S.lid), i = hs.findIndex(h => h.id === S.hid); S.sel = null; masaSifar();
   if (i < hs.length - 1) { S.hid = hs[i + 1].id; return null; }
   const w = newHouse(S.lid), h = S.houses.at(-1); S.hid = h.id; w.catch(e => fail(e)); return h;
 }
@@ -416,9 +454,9 @@ const A = {
   up, semak: () => { pick = null; go('semak'); }, semakCam: () => { semakLid = S.lid; pick = null; go('semak'); },
   newProj: async () => { const f = await form('Projek baru', [{ k: 'n', l: 'Nama projek', ph: 'Cth: Taman Melawati Fasa 2', v: '', need: 1 }, { k: 'c', l: 'Lokasi (tidak wajib)', ph: 'Cth: Melaka Tengah', v: '' }], 'Cipta'); if (!f?.n) return; const p = { id: uid(), name: f.n, loc: f.c, created: Date.now() }; await put('projects', p); navigator.storage?.persist?.().catch(() => {}); await openProj(p.id); },
   openProj: d => openProj(d.id), restore: () => $('#fRes').click(),
-  settings: async () => { const sp = await space(), f = await form('Tetapan', [{ k: 's', l: 'Nama staff', ph: 'Cth: Ali', v: P.staff || '', h: `Nama ini ditulis pada fail eksport supaya fail setiap staff tidak bertindih.${sp ? ` Ruang dianggarkan cukup untuk ${sp.shots.toLocaleString('ms-MY')} gambar lagi.` : ''}` }, { k: 'c', l: 'Kamera', v: P.kam || '', opt: [['', 'Auto, ikut kemampuan telefon'], ['tajam', 'Tajam, 2560 x 1920'], ['laju', 'Laju, 1280 x 960']], h: K.fps ? `Kali terakhir: ${SAIZ[tahap()].join(' x ')}, ${Math.round(K.fps)} bingkai sesaat.` : 'Pilih Laju jika preview masih tersekat.' }]); if (f) { if (f.c !== (P.kam || '')) { K.cukup = false; P.kamT = 0; } saveP({ staff: f.s, kam: f.c }); } },
+  settings: async () => { const sp = await space(), f = await form('Tetapan', [{ k: 's', l: 'Nama staff', ph: 'Cth: Ali', v: P.staff || '', h: `Nama ini ditulis pada fail eksport supaya fail setiap staff tidak bertindih.${sp ? ` Ruang dianggarkan cukup untuk ${sp.shots.toLocaleString('ms-MY')} gambar lagi.` : ''}` }, { k: 'c', l: 'Kamera', v: P.kam || '', opt: [['', 'Auto, ikut kemampuan telefon'], ['tajam', 'Tajam, 2560 x 1920'], ['laju', 'Laju, 1280 x 960']], h: K.fps ? `Kali terakhir: ${SAIZ[tahap()].join(' x ')}, ${Math.round(K.fps)} bingkai sesaat.` : 'Pilih Laju jika preview masih tersekat.' }, ...(K.belakang?.length ? [{ k: 'z', l: 'Lensa 0.5×', v: P.lensa || '', opt: [['', 'Auto'], ...K.belakang.map(x => [x.n, 'Kamera ' + x.n]), ['x', 'Tutup']], h: 'Tukar jika butang 0.5× membuka lensa yang salah.' }] : [])]); if (f) { if (f.c !== (P.kam || '')) { K.cukup = false; P.kamT = 0; } saveP({ staff: f.s, kam: f.c, ...(f.z != null && { lensa: f.z }) }); } },
   install: async () => { const b = bip; bip = null; await b?.prompt(); draw(); },
-  tanya: async d => { S.proj.tanya = d.k; const y = scrollY; drawProj(); scrollTo(0, y); await put('projects', S.proj); },
+  saat: d => setSaat(saatTanya() + +d.d),
   projMenu: async () => {
     const v = await sheet(`<h2>${esc(S.proj.name)}</h2><button class="btn wide" data-v="ren">Tukar nama projek</button><button class="btn wide" data-v="bin">Tong sampah</button><button class="btn wide plain redt" data-v="del">Padam projek</button>`);
     if (v === 'ren') { const f = await form('Projek', [{ k: 'n', l: 'Nama projek', v: S.proj.name, ph: '', need: 1 }, { k: 'c', l: 'Lokasi', v: S.proj.loc, ph: '' }]); if (f?.n) { S.proj.name = f.n; S.proj.loc = f.c; await put('projects', S.proj); draw(); } }
@@ -434,8 +472,8 @@ const A = {
   ...BLOK_A, shoot: () => { S.free = false; return shoot(P.lid, P.hid, 'proj'); }, shootLane: d => { S.free = false; return shoot(d.id, null, 'proj'); }, shootSemak: () => { pick = null; S.free = false; shoot(semakLid, null, 'semak'); }, shootHouse: d => { S.free = true; return shoot(house(d.id).lid, d.id, 'semak'); }, // S.free: tambah gambar satu rumah, bukan ikut lorong belakang
   bin: () => go('sampah'), export: exportSheet,
   // kamera
-  bigCam: () => { saveP({ big: P.big === false }); drawCam(); }, snap, nextH, goH: d => { S.hid = d.id; S.sel = null; langkahSifar(); drawCam(); }, lanePick, retryCam: camOpen, torch: async () => { await camTorch(); $('#bTorch').classList.toggle('on', K.torch); },
-  gallery: () => $('#fGal').click(), native: () => inLorong() || S.isi ? toast('Tekan butang Snap di bawah') : $('#fNat').click(), zoom: d => zoomSoon(+d.z, zoomed),
+  bigCam: () => { saveP({ big: P.big === false }); drawCam(); }, snap, nextH, goH: d => { S.hid = d.id; S.sel = null; masaSifar(); drawCam(); }, lanePick, retryCam: camOpen, torch: async () => { await camTorch(); $('#bTorch').classList.toggle('on', K.torch); },
+  gallery: () => $('#fGal').click(), native: () => inLorong() || S.isi ? toast('Tekan butang Snap di bawah') : $('#fNat').click(), zoom: d => pilihZum(+d.z),
   numSheet: async () => { await numSheet(house(S.hid)); drawCam(); }, numHouse: async d => { const keepH = S.hid; await numSheet(house(d.id)); S.hid = keepH; draw(); },
   thumb: d => { if (S.sel === d.id) openView(d.id); else { S.sel = d.id; drawCam(); } },
   label: async d => { const p = S.photos.find(x => x.id === S.sel); if (!p) return; const was = p.label; const w = setLabel([p], was === d.l ? '' : d.l); undoable('Label dikembalikan', () => setLabel([p], was)); navigator.vibrate?.(10); drawCam(); await w; },
@@ -456,7 +494,7 @@ document.addEventListener('click', e => { if (e.target.closest('button')) naviga
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const n = b.dataset.a; if (busyA.has(n)) return;
   const r = A[n]?.(b.dataset); if (!r?.then) return; if (!FREE.has(n)) busyA.add(n); r.catch(fail).finally(() => busyA.delete(n)); });
 // Ketukan berganda diabaikan sehingga tindakan pertama siap, kecuali snap dan label yang perlu laju.
-const busyA = new Set(), FREE = new Set(['snap', 'undo', 'label', 'thumb', 'vgo', 'vlabel', 'blokSnap', 'goH']);
+const busyA = new Set(), FREE = new Set(['snap', 'undo', 'label', 'thumb', 'vgo', 'vlabel', 'blokSnap', 'goH', 'saat']);
 
 /* ---------- satu tetingkap sahaja ---------- */
 // Dua tetingkap serentak boleh menulis ganti data masing-masing, jadi yang lama berhenti.

@@ -52,7 +52,7 @@ async function pulih(b, pt) {
 }
 const tanda = (h, n) => { if (h && !has(h, 'B') && !h.bskip) h.bskip = n; };
 const siapDua = b => ['a', 'b'].every(k => { const h = rumahKini(b, k); return !aktif(b, k) || (h && diproses(h)); });
-function maju1(b, n) { // kedua-dua sisi gerak serentak; sisi tanpa gambar kekal sebagai kotak kosong
+function maju1(b, n) { cerahSifar(); // kedua-dua sisi gerak serentak; sisi tanpa gambar kekal sebagai kotak kosong
   const hs = ['a', 'b'].filter(k => aktif(b, k)).map(k => ambilRumah(b, k)); hs.forEach(h => tanda(h, n));
   b.i = lepasA(b) ? b.i + b.dir : -1; b.hb = null; if (b.ra) b.ra.hb = null; return hs;
 }
@@ -183,7 +183,7 @@ async function padan(b, lid, lagi) {
 async function soloMula() {
   if (!housesOf(S.lid).some(live)) return soloDulu();
   const all = S.proj.bel ||= {}, b = all[S.lid] || { a: S.lid, solo: true, kiri: true, p: 1 }, w = walkA(b); if (!w.length) return toast('Snap depan dahulu, kemudian tekan Belakang');
-  S.free = false; langkahSifar();
+  S.free = false; masaSifar();
   if (!b.mula || b.siap) { if (w.every(h => !perluB(h))) { await padan(b, b.a); return drawCam(); } if (!await pilihMasuk(b)) return; b.siap = false; b.gap = false; if (S.bukti !== 'semua' && diproses(w[b.i])) { const n = b.dir < 0 ? w.findLastIndex(perluB) : w.findIndex(perluB); b.i = n; } }
   await hujung(S.lid); undoStack = []; b.on = true; all[S.lid] = b; await simpanP(); drawCam();
 }
@@ -219,7 +219,7 @@ async function kemasSeg(b) {
 /* ---------- mula dari belakang ---------- */
 async function soloDulu() {
   const lid = S.lid, hs = housesOf(lid); if (!await ask('Mula dari belakang?', 'Satu snap, app terus ke rumah sebelah. Bila habis, tekan Depan dan gambar depan dipadankan sendiri.', 'Mula')) return;
-  const b = { b: lid, solo: true, dulu: true, on: true, p: 1, kiri: false, dir: -1, arah: -1, i: -1, bks: [], hb: null }; S.free = false; langkahSifar(); undoStack = [];
+  const b = { b: lid, solo: true, dulu: true, on: true, p: 1, kiri: false, dir: -1, arah: -1, i: -1, bks: [], hb: null }; S.free = false; masaSifar(); undoStack = [];
   if (hs[0]) { hs[0].seg = 'h'; delete hs[0].skip; b.hb = hs[0].id; await buangKosong(hs.slice(1), hs[0]); await put('houses', hs[0]); }
   (S.proj.bel ||= {})[lid] = b; if (!b.hb) takeB(b); S.hid = b.hb; await simpanP(); drawCam();
 }
@@ -236,7 +236,7 @@ async function mulaDepan(b, c, kedua2) {
   if (h) S.hid = h.id; else rumahDepan(c, urut(c)[0], false); undoStack = []; S.sel = null; await simpanP(); drawCam(); return true;
 }
 async function duluStep(b, t) {
-  S.free = false; S.isi = S.bukti = null; langkahSifar(); const n = b.solo ? 1 : 2, kini = b.p === 1 ? 0 : b.solo ? 1 : b.ke;
+  S.free = false; S.isi = S.bukti = null; masaSifar(); const n = b.solo ? 1 : 2, kini = b.p === 1 ? 0 : b.solo ? 1 : b.ke;
   if (t === 0) { if (b.p === 1) return drawCam(); b.p = 1; if (!b.solo) S.lid = b.a; if (!housesOf(S.lid).includes(house(S.hid))) S.hid = housesOf(S.lid)[0]?.id || S.hid; await simpanP(); return drawCam(); }
   if (t > kini + 1) return toast('Siapkan langkah sebelum ini dahulu');
   if (b.p === 1) {
@@ -262,7 +262,7 @@ async function duluSiap(b) {
 
 /* ---------- langkah ---------- */
 async function blokStep(t) {
-  const b = blok(); if (!b) return; if (b.dulu) return duluStep(b, t); S.free = false; S.isi = S.bukti = null; langkahSifar();
+  const b = blok(); if (!b) return; if (b.dulu) return duluStep(b, t); S.free = false; S.isi = S.bukti = null; masaSifar();
   if (t === 3) return blokEnd();
   if (t > b.p + 1) return toast('Siapkan langkah sebelum ini dahulu');
   if (t === 1 && b.p === 0) { if (!walkA(b).length) return toast('Barisan 1 belum ada gambar depan'); if (!b.mula && !await pilihMasuk(b)) return; await hujung(b.a); undoStack = []; }
