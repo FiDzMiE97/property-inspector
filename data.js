@@ -107,5 +107,5 @@ async function deleteProject(pid) {
   });
 }
 async function space() {
-  try { const e = await navigator.storage.estimate(); return { free: e.quota - e.usage, shots: Math.floor((e.quota - e.usage) / 1.3e6) }; } catch { return null; }
+  try { const e = await navigator.storage.estimate(); return { free: e.quota - e.usage, shots: Math.floor((e.quota - e.usage) / [2.3e6, 1.3e6, .7e6][tahap()]) }; } catch { return null; }
 }

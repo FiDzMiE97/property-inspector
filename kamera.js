@@ -2,11 +2,11 @@
 const K = { stream: null, track: null, zoom: 1, hw: false, torch: false, tilt: 0, starting: null, want: false, set: {}, ev: 0, sw: 1, wide: false, lensa: null };
 const MAXPX = 3000;
 
-// Strim besar membuat preview tersekat bila telefon digerakkan. Auto bermula pada 1920 x 1440 dengan 30 bingkai sesaat,
-// mengukur kelajuan sebenar, dan turun satu tahap jika masih lambat. Tahap yang sesuai diingat dalam telefon.
-const SAIZ = [[2560, 1920], [1920, 1440], [1600, 1200], [1280, 960]], LANCAR = 18;
-const RENDAH = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4; // telefon RAM kecil mula pada saiz lebih ringan
-const tahap = () => P.kam === 'tajam' ? 0 : P.kam === 'laju' ? 3 : P.kamT || (RENDAH ? 2 : 1);
+// Auto cuba yang paling tajam dahulu, mengukur kelajuan preview sebenar, dan turun satu tahap jika bawah LANCAR bingkai sesaat.
+// Telefon lemah bermula di tengah. Tahap yang sesuai diingat dalam P.kamA (kamT ialah ingatan cara lama dan tidak dibaca lagi).
+const SAIZ = [[2560, 1920], [1920, 1440], [1280, 960]], LANCAR = 18;
+const RENDAH = (navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4;
+const tahap = () => ({ tajam: 0, sederhana: 1, laju: 2 })[P.kam] ?? P.kamA ?? (RENDAH ? 1 : 0);
 function kiraFps(ms = 2000) {
   const v = document.getElementById('vid'); if (!v.requestVideoFrameCallback) return Promise.resolve(0);
   return new Promise(ok => { let a = null, z = null, on = true; const f = (t, m) => { if (!on) return; a ||= [t, m.presentedFrames]; z = [t, m.presentedFrames]; v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f);
@@ -16,11 +16,11 @@ let laras = 0;
 async function camLaras() {
   const id = ++laras, tr = K.track, sama = () => id === laras && K.track === tr && !document.hidden, rehat = () => new Promise(r => setTimeout(r, 1200));
   await rehat(); if (!sama()) return; const f = await kiraFps(); if (!sama() || !f) return; K.fps = f;
-  if (P.kam || f >= LANCAR || tahap() >= 3 || K.cukup) return;
+  if (P.kam || f >= LANCAR || tahap() >= SAIZ.length - 1 || K.cukup) return;
   if (K.zoom !== 1 || K.wide || K.ev || pending || dlg.open) return; // jangan ganggu kerja, cuba lagi bila kamera dibuka semula
-  const lama = tahap(); saveP({ kamT: lama + 1 }); K.dulu = K.dulu && K.dulu.t === lama - 1 ? K.dulu : { t: lama, f };
+  const lama = tahap(); saveP({ kamA: lama + 1 });
   if (await camSemula()) { await rehat(); const g = await kiraFps(); if (!g || !K.track) return; K.fps = g;
-    if (g < f * 1.2) { K.cukup = true; saveP({ kamT: lama }); await camSemula(); } // saiz bukan puncanya, contohnya cahaya gelap: kembali ke gambar lebih tajam
+    if (g < f * 1.2) { K.cukup = true; saveP({ kamA: lama }); await camSemula(); } // saiz bukan puncanya, contohnya cahaya gelap: kembali ke gambar lebih tajam
     else if (g < LANCAR) camLaras(); }
 }
 async function camSemula() {
@@ -38,6 +38,7 @@ function camStart() {
     K.stream = s; K.track = s.getVideoTracks()[0]; v.srcObject = s;
     K.track.onended = () => { K.track = null; if (K.want && !document.hidden) camOpen(); };
     await v.play().catch(() => {});
+    if (!K.wide && v.videoWidth) saveP({ kamS: [Math.max(v.videoWidth, v.videoHeight), Math.min(v.videoWidth, v.videoHeight)] }); // saiz sebenar yang diberi telefon
     const c = K.track.getCapabilities?.() || {};
     K.caps = c; K.hw = !!(c.zoom && c.zoom.max > c.zoom.min); K.torch = false; K.zoom = 1; K.set = {}; K.ev = 0; K.sw = 1; v.style.filter = '';
     await camZoom(1);

@@ -12,6 +12,8 @@ Pilihan untuk taman besar: depan Barisan 1, lorong belakang sekali jalan, kemudi
 Snap mengambil gambar rumah semasa, Next pindah ke rumah sebelah. Jika staff berjalan dan snap tanpa menekan Next, app bertanya sama ada gambar itu rumah baru. Hadnya dalam saat, diisi di skrin projek dan disimpan ikut projek (`proj.tanya`, `saatTanya` di `app.js`).
 
 ## Kamera
+Auto ada tiga tahap (`SAIZ` di `kamera.js`): 2560 x 1920, 1920 x 1440 dan 1280 x 960. Ia turun jika preview bawah 18 bingkai sesaat (`camLaras`).
+
 Chrome Android tidak memberi zum bawah 1×, jadi 0.5× membuka kamera belakang yang lain (`cariLensa`, `tukarLensa` di `kamera.js`). Butang itu disorok jika telefon tidak menunjukkannya. Lensa yang salah boleh ditukar dalam Tetapan. Tekan pada gambar dan seret matahari untuk cerah; jika kamera tidak menyokong pendedahan, app mencerahkan gambar sendiri (`cerahkan`). Cerah kembali automatik bila tukar rumah.
 
 Fokus tekan (`fokusDi`) masih percubaan dan disimpan dalam satu commit berasingan. Untuk membuang fokus sahaja, `git revert` commit "Fokus tekan (percubaan)".
