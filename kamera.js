@@ -100,6 +100,14 @@ async function cerahkan(v) {
   }
   evRun = false;
 }
+// FOKUS: tekan pada gambar. Chrome mahu titik ikut sensor yang melintang, jadi titik skrin dipusing dahulu (sensor belakang biasa dipasang 90 darjah).
+const titikSensor = (x, y, a) => a === 90 ? [x, y] : a === 270 ? [1 - x, 1 - y] : a === 180 ? [1 - y, x] : [y, 1 - x];
+async function fokusDi(x, y) {
+  if (!K.track || !navigator.mediaDevices.getSupportedConstraints?.().pointsOfInterest) return false;
+  if (!K.hw) { x = (x - .5) / K.zoom + .5; y = (y - .5) / K.zoom + .5; }
+  const [sx, sy] = titikSensor(x, y, screen.orientation?.angle || 0), f = K.caps?.focusMode?.includes('continuous') ? { focusMode: 'continuous' } : {};
+  try { await K.track.applyConstraints({ advanced: [{ ...K.set, ...f, pointsOfInterest: [{ x: sx, y: sy }] }] }); return true; } catch { return false; }
+}
 async function camTorch() { try { await setKam({ torch: !K.torch }); K.torch = !K.torch; } catch {} }
 
 // Sensor kedudukan hanya dibaca semasa kamera terbuka, dan paling kerap 5 kali sesaat.

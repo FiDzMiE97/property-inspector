@@ -14,6 +14,8 @@ Snap mengambil gambar rumah semasa, Next pindah ke rumah sebelah. Jika staff ber
 ## Kamera
 Chrome Android tidak memberi zum bawah 1×, jadi 0.5× membuka kamera belakang yang lain (`cariLensa`, `tukarLensa` di `kamera.js`). Butang itu disorok jika telefon tidak menunjukkannya. Lensa yang salah boleh ditukar dalam Tetapan. Tekan pada gambar dan seret matahari untuk cerah; jika kamera tidak menyokong pendedahan, app mencerahkan gambar sendiri (`cerahkan`). Cerah kembali automatik bila tukar rumah.
 
+Fokus tekan (`fokusDi`) masih percubaan dan disimpan dalam satu commit berasingan. Untuk membuang fokus sahaja, `git revert` commit "Fokus tekan (percubaan)".
+
 ## Belakang
 Mod biasa dan Pusing blok: satu gambar setiap sisi, kemudian app next sendiri. Rumah yang tertinggal kekal sebagai kotak kosong (`bskip`: 1 tertinggal, 2 tak dapat snap, 3 tiada akses). Lorong boleh dimulakan dari belakang (`dulu` dalam `blok.js`): Rumah 1 ialah rumah pertama yang disnap di depan. Gambar bukti disimpan sekali dan disalin ke folder setiap rumah tiada akses semasa eksport.
 

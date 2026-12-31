@@ -136,7 +136,7 @@ const cerahAda = () => !$('#sun').hidden, sudut = () => -K.tilt * Math.PI / 180;
 const cerahLukis = () => { $('#sun i').style.top = (50 - K.ev * 38) + '%'; $('#sun').classList.toggle('ubah', !!K.ev); clearTimeout(cerahT); cerahT = setTimeout(cerahTutup, 3000); };
 function cerahTutup() { clearTimeout(cerahT); $('#sun').hidden = $('#fx').hidden = true; }
 // Rumah seterusnya bermula dengan cahaya automatik semula.
-function cerahSifar() { cerahTutup(); if (K.track && K.ev) cerahkan(0); }
+function cerahSifar() { cerahTutup(); if (K.track && K.ev) cerahkan(0); if (K.track && K.fokus) { K.fokus = false; fokusDi(.5, .5); } }
 function cerahBuka(x, y, w, h) {
   const r = sudut(), c = Math.cos(r), s = Math.sin(r), muat = q => Math.max(30, Math.min(w - 30, x + c * 62 * q)) === x + c * 62 * q && Math.max(30, Math.min(h - 30, y + s * 62 * q)) === y + s * 62 * q, q = muat(1) ? 1 : -1, e = $('#sun');
   const hx = Math.abs(s) * 75 + Math.abs(c) * 26, hy = Math.abs(c) * 75 + Math.abs(s) * 26, had = (v, a, m) => Math.max(a, Math.min(m - a, v));
@@ -153,7 +153,8 @@ function cerahBuka(x, y, w, h) {
     const s = a; pt.delete(e.pointerId); a = null; if (!s || s.seret || e.timeStamp - s.t > 500 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 12 || !K.track) return;
     const b = vf.getBoundingClientRect(), v = $('#vid'), k = Math.min(b.width / v.videoWidth, b.height / v.videoHeight), x = e.clientX - b.left, y = e.clientY - b.top;
     const nx = (x - b.width / 2) / (v.videoWidth * k) + .5, ny = (y - b.height / 2) / (v.videoHeight * k) + .5; if (!(nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)) return; // jalur hitam di tepi gambar
-    cerahBuka(x, y, b.width, b.height);
+    cerahBuka(x, y, b.width, b.height); const kotak = $('#fx');
+    fokusDi(nx, ny).then(ok => { if (!ok || !cerahAda()) return; K.fokus = true; kotak.style.left = x + 'px'; kotak.style.top = y + 'px'; kotak.hidden = false; }); // kotak hanya ditunjuk jika Chrome menerima arahan fokus
   });
   for (const t of ['pointercancel', 'pointerleave']) vf.addEventListener(t, e => { pt.delete(e.pointerId); a = null; });
 })();
@@ -217,7 +218,7 @@ let akhirT = 0;
 const masaSifar = () => { akhirT = Date.now(); };
 // Had soalan dalam saat, diisi sendiri bagi setiap projek (proj.tanya). Projek lama menyimpan 'cepat' atau 'lambat'.
 const saatTanya = () => { const t = S.proj?.tanya; return typeof t === 'number' ? t : { cepat: 5, lambat: 20 }[t] || 8; };
-const saatTeks = () => `Jika gambar seterusnya di rumah yang sama diambil selepas ${saatTanya()} saat, app akan tanya. Terus ke rumah lain tanpa Next sebelum ${saatTanya()} saat tidak dikesan.`;
+const saatTeks = () => `App tanya jika gambar seterusnya di rumah yang sama diambil selepas ${saatTanya()} saat.`;
 const curiga = () => Date.now() - akhirT >= saatTanya() * 1000;
 async function tanyaRumah(p, nama) {
   const lama = photosOf(p.hid).filter(x => x !== p && sisi(x) === sisi(p)).at(-1), img = x => `<img data-p="${x.id}" src="${thumbURL(x) || KOSONG}" alt="">`;
