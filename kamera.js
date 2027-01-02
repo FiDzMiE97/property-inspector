@@ -14,6 +14,7 @@ function kiraFps(ms = 2000) {
 }
 let laras = 0;
 async function camLaras() {
+  if (tour) return;
   const id = ++laras, tr = K.track, sama = () => id === laras && K.track === tr && !document.hidden, rehat = () => new Promise(r => setTimeout(r, 1200));
   await rehat(); if (!sama()) return; const f = await kiraFps(); if (!sama() || !f) return; K.fps = f;
   if (P.kam || f >= LANCAR || tahap() >= SAIZ.length - 1 || K.cukup) return;
@@ -28,6 +29,7 @@ async function camSemula() {
   try { await camStart(); drawZoom(); return true; } catch { camOpen(); return false; }
 }
 function camStart() {
+  if (tour) return kameraLatihan();
   K.want = true; addEventListener('devicemotion', gerak);
   return K.starting ||= (async () => {
     const v = document.getElementById('vid');
@@ -59,6 +61,7 @@ function zoomSteps() {
 // Chrome Android tidak memberi zum bawah 1, jadi 0.5 dibuka sebagai kamera belakang yang berasingan jika telefon menunjukkannya.
 // P.lensa: '' pilih sendiri, 'x' tutup, atau nombor kamera yang dipilih dalam Tetapan.
 async function cariLensa() {
+  if (tour) return;
   const kini = K.track?.getSettings?.().deviceId; if (!kini || K.wide) return;
   const d = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'videoinput').map(x => ({ id: x.deviceId, n: /(\d+), facing back/i.exec(x.label)?.[1], ir: /infrared/i.test(x.label) }));
   K.belakang = d.filter(x => x.n && !x.ir && x.id !== kini).sort((a, b) => a.n - b.n);
@@ -104,7 +107,7 @@ async function cerahkan(v) {
 // FOKUS: tekan pada gambar. Chrome mahu titik ikut sensor yang melintang, jadi titik skrin dipusing dahulu (sensor belakang biasa dipasang 90 darjah).
 const titikSensor = (x, y, a) => a === 90 ? [x, y] : a === 270 ? [1 - x, 1 - y] : a === 180 ? [1 - y, x] : [y, 1 - x];
 async function fokusDi(x, y) {
-  if (!K.track || !navigator.mediaDevices.getSupportedConstraints?.().pointsOfInterest) return false;
+  if (tour || !K.track || !navigator.mediaDevices.getSupportedConstraints?.().pointsOfInterest) return false;
   if (!K.hw) { x = (x - .5) / K.zoom + .5; y = (y - .5) / K.zoom + .5; }
   const [sx, sy] = titikSensor(x, y, screen.orientation?.angle || 0), f = K.caps?.focusMode?.includes('continuous') ? { focusMode: 'continuous' } : {};
   try { await K.track.applyConstraints({ advanced: [{ ...K.set, ...f, pointsOfInterest: [{ x: sx, y: sy }] }] }); return true; } catch { return false; }

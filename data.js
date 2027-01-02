@@ -5,10 +5,10 @@ const LABELS = ['Depan', 'Sisi', 'Belakang', 'Plat'];
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 const S = { proj: null, lanes: [], houses: [], photos: [], lid: null, hid: null, sel: null };
 
-let _db;
+let _db, tour = null; // tour: latihan Cara guna sedang berjalan, dengan storan berasingan
 function openDB() {
   return _db ||= new Promise((ok, no) => {
-    const r = indexedDB.open(DB_NAME, 1);
+    const r = indexedDB.open(DB_NAME + (tour ? '-latihan' : ''), 1);
     r.onupgradeneeded = () => {
       const d = r.result;
       d.createObjectStore('projects', { keyPath: 'id' });

@@ -13,14 +13,14 @@ const n2 = (n, w) => `${n} ${w}`;
 let P = {}; try { P = JSON.parse(localStorage.getItem('pinspect' + UJI) || '{}'); } catch {}
 // Ditulis sekali selepas tangan berhenti menekan, dan serta-merta bila app disorok atau ditutup.
 let saveT = 0;
-const tulisP = () => { clearTimeout(saveT); saveT = 0; try { localStorage.setItem('pinspect' + UJI, JSON.stringify(P)); } catch {} };
+const tulisP = () => { clearTimeout(saveT); saveT = 0; if (tour) return; try { localStorage.setItem('pinspect' + UJI, JSON.stringify(P)); } catch {} };
 const saveP = o => { Object.assign(P, o); if (!saveT) saveT = setTimeout(tulisP, 400); };
 addEventListener('pagehide', () => saveT && tulisP()); document.addEventListener('visibilitychange', () => document.hidden && saveT && tulisP());
 let screenName = 'home', guard = false, undoStack = [], pending = 0, pick = null, onlyBare = false, semakLid = null, camFrom = 'proj', newVer = false, verTxt = '', bip = null;
 
-function toast(t, bad) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); try { if (e.matches(':popover-open')) e.hidePopover(); e.showPopover(); } catch {} clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', bad ? 6000 : 2600); }
-function arm() { if (!guard && (screenName !== 'home' || dlg.open || view.open)) { try { history.pushState({ g: 1 }, ''); guard = true; } catch {} } }
-addEventListener('popstate', () => { guard = false; if (dlg.open) dlg.close(); else if (view.open) view.close(); else if (screenName !== 'home') up(); arm(); });
+function toast(t, bad) { if (tour && !bad) return; const e = $('#toast'); e.textContent = t; e.className = 'on' + (bad ? ' bad' : ''); try { if (e.matches(':popover-open')) e.hidePopover(); e.showPopover(); } catch {} clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', bad ? 6000 : 2600); }
+function arm() { if (!guard && (tour || screenName !== 'home' || dlg.open || view.open)) { try { history.pushState({ g: 1 }, ''); guard = true; } catch {} } }
+addEventListener('popstate', () => { guard = false; if (tour) return arm(); if (dlg.open) dlg.close(); else if (view.open) view.close(); else if (screenName !== 'home') up(); arm(); });
 
 let sheetDone = null;
 // Helaian bawah. Butang data-v memulangkan nilai; onact mengendalikan butang data-k tanpa menutup.
@@ -69,6 +69,7 @@ async function drawHome() {
   ${sp && sp.free < 4e8 ? `<div class="note warn"><span>Ruang hampir penuh. Tinggal lebih kurang ${sp.shots} gambar.</span></div>` : ''}
   ${rows.length ? `<ul class="list">${rows.map(({ p, n, l, un }) => `<li><button class="item" data-a="openProj" data-id="${p.id}"><b>${esc(p.name)}</b><span>${esc([p.loc, n2(l, 'lorong'), n2(n, 'gambar')].filter(Boolean).join(', '))}</span>${n && un ? `<em>${un} lorong belum dieksport</em>` : ''}</button></li>`).join('')}</ul>`
     : `<div class="empty"><img class="logo" src="icon-192.png" alt=""><h2>Snap bebas, susun kemudian</h2><p>Cipta projek, ambil gambar rumah, dan tekan Next bila siap. Gambar disimpan dalam telefon ini.</p></div>`}
+  <button class="btn wide plain ver" data-a="caraGuna"><span>Cara guna<small>Belajar sambil buat</small></span></button>
   ${'serviceWorker' in navigator ? `<button class="btn wide plain ver" data-a="semakVersi"><span>Semak versi baru${verTxt ? `<small>Versi ${esc(verTxt)}</small>` : ''}</span></button>` : ''}
   <div class="foot"><button class="btn" data-a="restore">Pulihkan sandaran</button><button class="btn yel" data-a="newProj">${ic('plus')}Projek baru</button></div>`;
 }
@@ -446,7 +447,7 @@ async function exportSheet() {
   <button class="btn wide pri" data-v="zip">ZIP satu taman</button><button class="btn wide" data-v="terus">Folder satu taman, tanpa ZIP</button><p class="hint">Pilih tanpa ZIP jika telefon tidak dapat membuka ZIP.</p>
   <button class="btn wide" data-v="ringan">ZIP ringan, untuk WhatsApp</button><button class="btn wide" data-v="pdf">PDF, laporan gambar</button><button class="btn wide" data-v="bak">Sandaran, boleh dipulihkan semula</button>
   ${ls.length > 1 ? `<details><summary>Pilih lorong tertentu sahaja</summary><div class="checks">${ls.map(l => `<label><input type="checkbox" value="${l.id}" checked><span><b>${esc(laneName(l))}</b> ${n2(lanePhotos(l.id).length, 'gambar')}${unsaved(l) ? '' : ', sudah dieksport'}</span></label>`).join('')}</div></details>` : ''}`);
-  const v = await p; if (!v) return; ids = ls.length > 1 ? [...dlg.querySelectorAll('.checks input:checked')].map(i => i.value) : [ls[0].id];
+  const v = await p; if (!v) return; if (tour) { tour.saved = v; return; } ids = ls.length > 1 ? [...dlg.querySelectorAll('.checks input:checked')].map(i => i.value) : [ls[0].id];
   const L = ls.filter(l => ids.includes(l.id)); if (!L.length) return toast('Pilih sekurang-kurangnya satu lorong');
   if (v === 'terus' && window.showDirectoryPicker && await folderSheet(L, Date.now()) !== 'lain') { if (screenName !== 'cam') draw(); return; }
   const t0 = Date.now(), who = P.staff ? '_' + clean(P.staff) : '', base = clean(S.proj.name), n = L.reduce((a, l) => a + lanePhotos(l.id).length, 0), bar = progress({ zip: 'Membuat ZIP', ringan: 'Membuat ZIP ringan', terus: 'Menyediakan gambar', pdf: 'Membuat PDF', bak: 'Membuat sandaran' }[v], n), out = [];
@@ -545,6 +546,128 @@ if ('serviceWorker' in navigator) {
 }
 addEventListener('contextmenu', e => { if (e.target.closest('img,button,video')) e.preventDefault(); });
 addEventListener('unhandledrejection', e => fail(e.reason));
+
+/* ---------- cara guna (latihan) ---------- */
+// Staff buat setiap langkah sendiri dengan rumah lukisan. Latihan guna storan berasingan (DB '-latihan') yang dipadam selepas tamat,
+// dan tetapan (P) dipulihkan, jadi projek sebenar tidak disentuh.
+// Langkah: t tajuk, x arahan, at sasaran (yang lain dikunci), ok bila siap, show buatkan, go persediaan, lock tunjuk sahaja. Tanpa ok = tekan Seterusnya.
+const nampak = q => [...document.querySelectorAll(q)].find(e => e.getClientRects().length), dalam = (q, lain) => dlg.open ? (q && nampak(q)) || dlg : nampak(lain);
+const hidup = () => S.photos.filter(p => !p.del && p.m !== 'X'), takLabel = () => hidup().filter(p => !p.label).length, rumahL = () => housesOf(S.lid);
+// Rumah lukisan menggantikan kamera, jadi latihan boleh dibuat di pejabat tanpa kebenaran kamera.
+function lukisRumah(c, n, belakang, gelap) {
+  const x = c.getContext('2d'), W = c.width, H = c.height, u = W / 100, kotak = (f, a, b, w, h) => { x.fillStyle = f; x.fillRect(a * u, b * u, w * u, h * u); }, y = H / u / 2, t = ['#e9d8b4', '#cfe0cf', '#e3cfd6', '#d2d9ea', '#e6dcc8'][n % 5];
+  kotak(belakang ? '#c4d3dc' : '#b5d8f2', 0, 0, 100, 200); kotak('#9a9fa5', 0, y + 30, 100, 200); kotak(belakang ? '#6b7075' : '#74a35d', 0, y + 27, 100, 7);
+  kotak(['#c9bba0', '#b4c6b4', '#c6b3ba', '#b6bdcd', '#c8bfae'][(n + 1) % 5], -4, y - 18, 16, 46); kotak('#c9bba0', 88, y - 18, 16, 46);
+  kotak(t, 12, y - 22, 76, 50); x.fillStyle = belakang ? '#7c6a62' : '#a4543d'; x.beginPath(); x.moveTo(7 * u, (y - 22) * u); x.lineTo(50 * u, (y - 42) * u); x.lineTo(93 * u, (y - 22) * u); x.fill();
+  if (belakang) { kotak('#8c9197', 40, y - 2, 20, 30); kotak('#73808b', 20, y - 12, 13, 9); kotak('#73808b', 67, y - 12, 13, 9); kotak('#555', 15, y + 10, 18, 1); ['#d9534a', '#fff', '#4b84c9'].forEach((f, i) => kotak(f, 16 + i * 6, y + 11, 4, 8)); }
+  else { kotak('#6d4731', 42, y + 7, 16, 21); kotak('#7fb0d2', 18, y - 8, 17, 14); kotak('#7fb0d2', 65, y - 8, 17, 14); kotak('#17406f', 41, y - 7, 18, 10); x.fillStyle = '#fff'; x.font = `700 ${7 * u}px Fira,sans-serif`; x.textAlign = 'center'; x.fillText(String(n + 1), 50 * u, (y + .6) * u); }
+  if (gelap) { x.fillStyle = '#000a'; x.fillRect(0, 0, W, H); }
+}
+function kameraLatihan() {
+  K.want = true; if (K.track?.readyState === 'live') return Promise.resolve();
+  const c = document.createElement('canvas'), v = $('#vid'); c.width = 720; c.height = 960;
+  const gambar = () => { const b = inLorong(), h = b ? curA(b) : house(S.hid); lukisRumah(c, tour?.rumah ?? Math.max(0, rumahL().indexOf(h)), !!b, tour?.gelap); }; gambar();
+  const s = c.captureStream(12), t = s.getVideoTracks()[0], z = setInterval(() => { if (t.readyState === 'ended') return clearInterval(z); gambar(); }, 120);
+  Object.assign(K, { stream: s, track: t, caps: {}, hw: false, torch: false, zoom: 1, set: {}, ev: 0, sw: 1, wide: false, lensa: null, tilt: 0 }); v.style.filter = v.style.transform = ''; v.srcObject = s; return v.play().catch(() => {});
+}
+// Isi contoh bagi latihan yang bermula di tengah.
+async function isiLatihan(belakang) {
+  const p = { id: uid(), name: 'Taman Latihan', loc: '', created: Date.now() }; await put('projects', p); await loadProject(p.id); const l = await newLane('Jalan Latihan'); S.lid = l.id; let t = Date.now() - 6e4;
+  for (let n = 0; n < 3; n++) { const h = await newHouse(l.id); S.hid = h.id; for (const m of belakang ? ['', 'B'] : ['']) { const c = document.createElement('canvas'); c.width = 720; c.height = 960; lukisRumah(c, n, !!m); await keep(c, h.id, t += 1000, m).saving; } }
+}
+const snapL = async () => { snapT = 0; await snap(); }, tutupD = () => { if (dlg.open) dlg.close(); };
+const T_SNAP = [
+  { t: 'Cipta projek', x: () => dlg.open ? 'Taip nama taman, contohnya Taman Latihan, dan tekan Cipta.' : 'Satu taman, satu projek. Tekan Projek baru.', at: () => dalam('', '[data-a=newProj]'), ok: () => screenName === 'proj' && !!S.proj,
+    show: async () => { tutupD(); const p = { id: uid(), name: 'Taman Latihan', loc: '', created: Date.now() }; await put('projects', p); await openProj(p.id); } },
+  { t: 'Tambah lorong', x: () => dlg.open ? 'Tulis nama lorong, satu nama setiap baris, dan tekan Tambah.' : 'Tekan Tambah lorong.', at: () => dalam('', '[data-a=addLanes]'), ok: () => S.lanes.length > 0 && !dlg.open, show: async () => { tutupD(); await newLane('Jalan Latihan'); draw(); } },
+  { t: 'Berapa saat?', x: () => 'Kalau staff terlupa tekan Next, app akan tanya. Di sini boleh tetapkan selepas berapa saat. Naikkan untuk banglo dan kampung.', at: () => nampak('.had'), lock: true },
+  { t: 'Buka kamera', x: () => 'Tekan nama lorong, atau ikon kamera di sebelahnya.', at: () => nampak('.lrow'), ok: () => screenName === 'cam', show: () => shoot(S.lanes[0].id, null, 'proj') },
+  { t: 'Snap depan rumah', x: () => 'Dalam latihan ini kita guna rumah lukisan. Tekan Snap.', at: () => $('#bSnap'), ok: () => hidup().length > 0, show: snapL },
+  { t: 'Label Depan', x: () => 'Tekan Depan. Label masuk ke gambar terakhir.', at: () => $('#labels'), ok: () => hidup().at(-1)?.label === 'Depan', show: async () => { await setLabel([hidup().at(-1)], 'Depan'); drawCam(); } },
+  { t: 'Zum', x: () => 'Nombor rumah terlalu kecil? Tekan 3×. Boleh juga cubit dengan dua jari.', at: () => $('#zoom'), ok: () => zumKini() >= 2.5, show: () => pilihZum(3) },
+  { t: 'Snap nombor rumah', x: () => hidup().length < 2 ? 'Tekan Snap sekali lagi. Satu rumah boleh ada seberapa banyak gambar.' : 'Sekarang tekan Plat.', at: () => hidup().length < 2 ? $('#bSnap') : $('#labels'), ok: () => hidup().length > 1 && hidup().at(-1).label === 'Plat', show: async () => { if (hidup().length < 2) await snapL(); await setLabel([hidup().at(-1)], 'Plat'); drawCam(); } },
+  { t: 'Undo', x: () => 'Tersilap snap atau label? Undo membatalkan yang terakhir. Cuba sekarang, label Plat akan hilang.', go: () => { tour.n = undoStack.length; }, at: () => $('#bUndo'), ok: () => undoStack.length < tour.n, show: () => A.undo() },
+  { t: 'Rumah seterusnya', x: () => 'Siap rumah ini? Tekan Next.', go: () => pilihZum(1), at: () => $('#bNext'), ok: () => rumahL().length > 1, show: nextH },
+  { t: 'Gambar gelap', x: () => !cerahAda() ? 'Rumah ini gelap. Tekan sekali pada gambar.' : 'Matahari sudah keluar. Seret jari ke atas pada gambar untuk cerahkan.', go: () => { tour.gelap = true; }, at: () => $('#vf'), ok: () => K.ev > .15, show: () => cerahkan(.7) },
+  { t: 'Snap rumah kedua', x: () => 'Tekan Snap. Gambar disimpan secerah yang nampak di skrin.', at: () => $('#bSnap'), ok: () => photosOf(rumahL()[1].id).length > 0, show: snapL },
+  { t: 'Terlupa tekan Next', lupa: true, x: () => dlg.open ? 'Dua gambar ini rumah berlainan. Tekan Rumah baru, dan gambar tadi terus dipindah.' : 'Sekarang kau dah berjalan ke rumah ketiga, tapi terlupa Next. Tekan Snap, dan tengok apa jadi.', go: () => { tour.gelap = false; tour.rumah = 2; cerahSifar(); }, at: () => dalam('#dlg .hotb', '#bSnap'), ok: () => !dlg.open && rumahL().length > 2 && photosOf(rumahL()[2].id).length > 0,
+    show: async () => { tutupD(); const p = photosOf(S.hid).at(-1); if (photosOf(S.hid).length < 2) { nextH(); await snapL(); } else await rumahBaru(p); } },
+  { t: 'Nombor dan catatan', x: () => dlg.open ? 'Taip nombor rumah. Di bawah ada Catatan, contohnya pagar berkunci. Tekan Simpan.' : 'Nombor rumah tak wajib, dan boleh diisi kemudian. Tekan nama rumah.', go: () => { tour.rumah = null; }, at: () => dalam('', '#plate'), ok: () => !dlg.open && rumahL().some(h => h.no || h.note), show: async () => { tutupD(); const h = house(S.hid); h.no = '12'; await put('houses', h); drawCam(); } },
+  { t: 'Galeri dan kamera telefon', x: () => 'Galeri ambil gambar yang dah ada. Kamera telefon buka kamera asal, contohnya untuk 0.5×. Dua-dua masuk ke rumah yang sedang dibuka.', at: () => nampak('.vtop'), lock: true }
+];
+const T_BEL = [
+  { t: 'Pergi ke belakang', x: () => dlg.open ? 'Kita masuk dari rumah hujung. Tekan Rumah hujung.' : 'Semua depan dah siap. Jalan ke lorong belakang dan tekan Ke belakang.', go: async () => { if (screenName !== 'cam') await shoot(S.lid, null, 'proj'); }, at: () => dalam('#dlg [data-v=h]', '#bBel'), ok: () => !!inLorong() && !dlg.open,
+    show: async () => { if (!dlg.open) { A.soloMula(); await new Promise(r => setTimeout(r, 150)); } dlg.querySelector('[data-v=h]')?.click(); } },
+  { t: 'Snap belakang', x: () => 'Tekan Snap sekali sahaja. App terus ke rumah sebelah, dan gambar siap berlabel Belakang.', at: () => nampak('[data-a=blokSnap]'), ok: () => hidup().some(p => p.m === 'B'), show: () => blokSnap('a') },
+  { t: 'Tak dapat snap', x: () => 'Rumah ini terlindung? Tekan Next. Kotaknya dibiarkan kosong, jadi rumah lain tak lari turutan.', at: () => nampak('[data-a=blokNext]'), ok: () => S.houses.some(h => h.bskip === 2), show: blokNext },
+  { t: 'Lorong tersekat', x: () => 'Jalan tak tembus? Tekan Tersekat dan snap satu bukti. Gambar itu disalin ke folder setiap rumah yang tiada akses.', at: () => $('#bSekat'), lock: true },
+  { t: 'Habiskan belakang', x: () => 'Tinggal satu rumah. Tekan Snap.', at: () => nampak('[data-a=blokSnap]'), ok: () => !inLorong() && !dlg.open, show: () => { ambilT.a = -1e4; blokSnap('a'); } },
+  { t: 'Taman besar', x: () => 'Ada juga Pusing blok: depan satu barisan, belakang dua barisan serentak, kemudian depan barisan kedua. Butangnya di skrin projek. Taman kecil tak perlu.' }
+];
+const T_SIAP = [
+  { t: 'Semak gambar', x: () => 'Tekan Semak.', go: async () => { if (screenName !== 'cam') await shoot(S.lid, null, 'proj'); }, at: () => nampak('[data-a=semakCam]'), ok: () => screenName === 'semak', show: () => A.semakCam() },
+  { t: 'Gambar belum label', x: () => 'Gambar bertanda ? belum ada label. Tekan Pilih untuk label beberapa gambar sekali gus.', at: () => nampak('[data-a=pickMode]'), ok: () => !!pick, show: () => A.pickMode() },
+  { t: 'Label sekali gus', x: () => pick?.size ? 'Sekarang tekan Depan di bawah.' : 'Tekan gambar yang bertanda ?.', go: () => { tour.n = takLabel(); }, at: () => pick?.size ? nampak('.foot .labels') : nampak('.grid .th:has(.none)') || $('#page'), ok: () => takLabel() < tour.n, show: async () => { await setLabel(hidup().filter(p => !p.label), 'Depan'); draw(); } },
+  { t: 'Selesai memilih', x: () => 'Tekan Selesai.', at: () => nampak('[data-a=pickMode]'), ok: () => !pick, show: () => A.pickMode() },
+  { t: 'Eksport', x: () => 'Tekan Eksport.', go: () => { tour.saved = ''; }, at: () => nampak('[data-a=export]'), ok: () => dlg.open && !!nampak('#dlg [data-v=terus]'), keep: true, show: () => { A.export(); } },
+  { t: 'Simpan ke folder', x: () => dlg.open ? 'Cara paling sesuai untuk telefon: tekan Folder satu taman. Dalam latihan ini, tiada fail disimpan.' : 'Tekan Eksport semula.', at: () => dalam('#dlg [data-v=terus]', '[data-a=export]'), ok: () => !!tour.saved, show: () => { tour.saved = 'terus'; } },
+  { t: 'Pilih folder', x: () => 'Selepas ini app minta folder. Pilih Documents, buat satu folder, dan tekan Guna folder ini. Gambar tersusun ikut taman, lorong dan rumah. Lain kali pilih folder sama, dan gambar baru sahaja ditambah.' },
+  { t: 'Ingat yang ini', x: () => 'Sebelum disimpan ke folder, gambar hanya ada dalam app. Simpan setiap kali habis kerja, dan jangan buang app atau padam data Chrome sebelum itu.' }
+];
+const T_MULA = { t: 'Jom belajar sambil buat', x: () => 'Kita snap tiga rumah latihan bersama-sama. Projek sebenar kau selamat, dan semua latihan dibuang selepas ini.', next: 'Mula' }, T_TAMAT = { t: 'Tahniah, dah pandai!', x: () => 'Itu sahaja caranya. Nak ulang, tekan Cara guna di skrin utama.', next: 'Selesai', last: true };
+const T_BHG = { semua: [T_MULA, ...T_SNAP, ...T_BEL, ...T_SIAP, T_TAMAT], snap: [T_MULA, ...T_SNAP, T_TAMAT], bel: [...T_BEL, T_TAMAT], siap: [...T_SIAP, T_TAMAT] };
+// Lapisan latihan mesti duduk dalam dialog yang terbuka, kerana dialog mengunci semua di luarnya.
+const TL = document.createElement('div'); TL.id = 'tour'; TL.popover = 'manual';
+TL.innerHTML = '<div id="tourHole"></div><i></i><i></i><i></i><i></i><section id="tourCard" aria-live="polite"><div id="tourBar"><b></b></div><h2></h2><p></p><div class="tb"><button type="button" data-t="skip">Keluar</button><button type="button" data-t="show">Tunjukkan</button><button type="button" class="p" data-t="next">Seterusnya</button></div></section>';
+// Dialog memberi ruang kepada kad: di atas atau di bawahnya jika skrin menegak, di sebelahnya jika melintang.
+function muatD(tepi, W, V, w, h) {
+  const g = dlg.open && tour?.timer ? tepi ? { width: W - w - 24 + 'px', maxWidth: 'none', margin: 'auto 8px auto auto', maxHeight: V - 16 + 'px' } : { width: '', maxWidth: '', margin: '', maxHeight: V - h - (dlg.classList.contains('atas') ? 28 : 16) + 'px' } : { width: '', maxWidth: '', margin: '', maxHeight: '' };
+  for (const k in g) if (dlg.style[k] !== g[k]) dlg.style[k] = g[k];
+}
+const TQ = q => TL.querySelector(q), langkahT = () => tour.ls[tour.i];
+function atasT() { const ke = view.open ? view : dlg.open ? dlg : document.body; if (TL.parentNode !== ke) ke.append(TL); if (!TL.matches(':popover-open')) try { TL.showPopover(); } catch {} }
+function letakT() {
+  const s = langkahT(), e = s.at?.(), W = innerWidth, V = innerHeight, C = TQ('#tourCard'), H = TQ('#tourHole'), B = TL.querySelectorAll('i'), w = C.offsetWidth, h = C.offsetHeight, has = !!e?.getClientRects().length, tepi = W > V; muatD(tepi, W, V, w, h); let l = W / 2, t = V / 2, r = l, b = t, x = (W - w) / 2, y = (V - h) / 2;
+  if (has) {
+    let q = e.getBoundingClientRect(); const f = nampak('#page .foot'), dok = e.closest('.foot,.top,#cam'); if (!dok && e !== dlg && e !== page && (q.bottom > (f ? f.getBoundingClientRect().top : V) || q.top < 60)) { e.scrollIntoView({ block: 'center' }); q = e.getBoundingClientRect(); }
+    const g = e === dlg || e === page || e === $('#vf') ? 0 : 5; l = Math.max(0, q.left - g); t = Math.max(0, q.top - g); r = Math.min(W, q.right + g); b = Math.min(V, q.bottom + g); const m = 10; x = (l + r - w) / 2;
+    if (dlg.open) { const d = dlg.getBoundingClientRect(); if (tepi) { x = 8; y = (V - h) / 2; } else { x = (W - w) / 2; y = dlg.classList.contains('atas') ? d.bottom + 8 : d.top - h - 8; } } else if (e === $('#vf')) y = b - h - m; else if (t >= h + m) y = t - h - m; else if (V - b >= h + m) y = b + m; else if (W - r >= w + m) { x = r + m; y = (t + b - h) / 2; } else if (l >= w + m) { x = l - w - m; y = (t + b - h) / 2; } else y = (t + b) / 2 > V / 2 ? m : V - h - m;
+    Object.assign(H.style, { left: l + 'px', top: t + 'px', width: r - l + 'px', height: b - t + 'px' });
+  } H.className = has ? '' : 'none'; if (!has) H.removeAttribute('style');
+  (has && !s.lock ? [[0, 0, W, t], [0, b, W, V - b], [0, t, l, b - t], [r, t, W - r, b - t]] : [[0, 0, W, V], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]).forEach(([a, c, d, f], n) => Object.assign(B[n].style, { left: a + 'px', top: c + 'px', width: Math.max(0, d) + 'px', height: Math.max(0, f) + 'px' }));
+  C.style.left = Math.max(8, Math.min(W - w - 8, x)) + 'px'; C.style.top = Math.max(8, Math.min(V - h - 8, y)) + 'px';
+}
+function kadT() {
+  const s = langkahT(), set = (e, k, v) => { if (e[k] !== v) e[k] = v; };
+  set(TQ('h2'), 'textContent', tour.win ? 'Bagus!' : s.t); set(TQ('p'), 'textContent', tour.win ? s.t + ' dah siap.' : s.x()); TQ('#tourCard').classList.toggle('done', !!tour.win);
+  set(TQ('[data-t=show]'), 'hidden', !s.ok || !!tour.win); set(TQ('[data-t=next]'), 'hidden', !!s.ok); set(TQ('[data-t=next]'), 'textContent', s.next || 'Seterusnya'); set(TQ('[data-t=skip]'), 'hidden', !!s.last); TQ('#tourBar b').style.width = 100 * tour.i / (tour.ls.length - 1) + '%';
+}
+async function pergiT(i) { tour.i = i; tour.win = 0; tour.sedia = false; const s = langkahT(), a = tour; try { await s.go?.(); } catch (e) { console.error(e); } if (tour !== a) return; tour.sedia = true; detikT(); }
+function detikT() {
+  if (!tour) return; const s = langkahT(); if (s.lupa) { if (!dlg.open) akhirT = 0; } else masaSifar(); // soalan terlupa Next hanya keluar pada langkahnya
+  if (tour.win) { if (Date.now() > tour.win) { if (!s.keep && dlg.open) tutupD(); return void pergiT(tour.i + 1); } } else if (tour.sedia && s.ok?.()) tour.win = Date.now() + 900;
+  atasT(); kadT(); letakT();
+}
+async function mulaLatihan(bhg) {
+  if (tour || !T_BHG[bhg]) return; await Promise.allSettled(S.photos.map(p => p.saving)); tulisP(); (await openDB()).close(); _db = null;
+  for (const p of S.photos) if (p.url) URL.revokeObjectURL(p.url);
+  tour = { ls: T_BHG[bhg], i: 0, P, timer: 0 }; P = { ...P, last: {}, big: undefined, lid: null, hid: null }; undoStack = []; Object.assign(S, { proj: null, lanes: [], houses: [], photos: [], lid: null, hid: null, sel: null, free: false, isi: null, bukti: null });
+  try { await buangDB(); if (bhg === 'bel' || bhg === 'siap') { await isiLatihan(bhg === 'siap'); await go('proj'); } else await go('home'); } catch (e) { await tamatLatihan(); return fail(e, 'Latihan tidak dapat dibuka'); }
+  await pergiT(0); tour.timer = setInterval(detikT, 120);
+}
+const buangDB = () => new Promise(ok => { const r = indexedDB.deleteDatabase(DB_NAME + '-latihan'); r.onsuccess = r.onerror = r.onblocked = () => ok(); });
+async function tamatLatihan() {
+  if (!tour) return; clearInterval(tour.timer); const a = tour; tour.ls = [{ t: 'Menutup latihan', x: () => '' }]; tour.i = 0; try { if (TL.matches(':popover-open')) TL.hidePopover(); } catch {} TL.remove(); if (view.open) view.close(); delete dlg.dataset.busy; tutupD(); dlg.removeAttribute('style'); camStop(); cerahTutup(); page.replaceChildren();
+  await Promise.allSettled(S.photos.map(p => p.saving)); await new Promise(r => setTimeout(r, 60)); for (const p of S.photos) if (p.url) URL.revokeObjectURL(p.url);
+  try { (await openDB()).close(); } catch {} _db = null; clearTimeout(saveT); saveT = 0; P = a.P; tour = null; undoStack = []; pick = null; semakLid = null; cerahK = ''; Object.assign(S, { proj: null, lanes: [], houses: [], photos: [], lid: null, hid: null, sel: null, free: false, isi: null, bukti: null }); $('#toast').className = ''; await buangDB(); await go('home');
+}
+TL.addEventListener('click', async e => {
+  e.stopPropagation(); const t = e.target.closest('[data-t]')?.dataset.t; if (!t || !tour) return; const s = langkahT();
+  if (t === 'skip') return tamatLatihan(); if (t === 'next') return s.last ? tamatLatihan() : pergiT(tour.i + 1);
+  if (!tour.win && !tour.buat) { const a = tour; a.buat = true; try { await s.show(); } catch (x) { console.error(x); } a.buat = false; detikT(); }
+});
+A.caraGuna = async () => { const v = await sheet('<h2>Cara guna</h2><p>Belajar sambil buat dengan rumah latihan. Projek sebenar tidak disentuh.</p><button class="btn wide pri" data-v="semua">Semua, dari mula</button><button class="btn wide" data-v="snap">Snap depan rumah</button><button class="btn wide" data-v="bel">Lorong belakang</button><button class="btn wide" data-v="siap">Semak dan simpan</button><button class="btn wide plain" data-v="">Tutup</button>'); if (v) await mulaLatihan(v); };
+addEventListener('resize', () => tour && requestAnimationFrame(detikT));
 
 for (const [id, h] of Object.entries({ camBack: ic('back'), bUndo: `<span class="pu">${ic('undo')}Undo</span>`, bGal: ic('img') + '<span class="lg">Galeri</span>', bNat: ic('phone') + '<span class="lg">Kamera telefon</span>', bTorch: ic('torch') })) $('#' + id).innerHTML = h;
 (async () => {
